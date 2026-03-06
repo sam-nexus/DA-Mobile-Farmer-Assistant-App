@@ -5,16 +5,19 @@ import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
+import 'package:farmer_assistant/providers/weather_provider.dart'; // Add this import
+import 'package:farmer_assistant/models/weather.dart'; // Add this import
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final weatherData = MockData.getWeatherForecast();
+    //final weatherData = MockData.getWeatherForecast();
     final marketPrices = MockData.getMarketPrices();
     final languageProvider = Provider.of<LanguageProvider>(context);
     final authProvider = Provider.of<AuthProvider>(context);
+    final weatherProvider = Provider.of<WeatherProvider>(context); // Add this
     
     final currentUser = authProvider.currentUser;
     final userName = currentUser?.name ?? 'Farmer';
@@ -62,16 +65,22 @@ class DashboardScreen extends StatelessWidget {
           ),
           SizedBox(height: height * 0.025),
 
-          _buildWeatherOverview(
-            context, 
-            weatherData, 
-            sectionTitleFontSize, 
-            baseFontSize, 
-            iconSizeMedium, 
-            width, 
-            isDarkMode,
-            languageProvider,
-          ),
+          // Weather Overview with real data
+          weatherProvider.isLoading
+              ? _buildWeatherLoading(width, height, isDarkMode)
+              : weatherProvider.error != null
+                  ? _buildWeatherError(context, width, height, isDarkMode, languageProvider, weatherProvider)
+                  : _buildWeatherOverview(
+                      context, 
+                      weatherProvider.forecast, // Pass real forecast data
+                      sectionTitleFontSize, 
+                      baseFontSize, 
+                      iconSizeMedium, 
+                      width, 
+                      isDarkMode,
+                      languageProvider,
+                      weatherProvider.currentWeather, // Pass current weather
+                    ),
           SizedBox(height: height * 0.025),
 
           _buildMarketOverview(
@@ -97,6 +106,88 @@ class DashboardScreen extends StatelessWidget {
           ),
           SizedBox(height: height * 0.05), // Increased bottom padding
         ],
+      ),
+    );
+  }
+
+  // Add loading widget for weather
+  Widget _buildWeatherLoading(double width, double height, bool isDarkMode) {
+    return Container(
+      height: 180,
+      margin: EdgeInsets.only(bottom: 20),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primaryGreen),
+            ),
+            SizedBox(height: height * 0.01),
+            Text(
+              'Loading weather...',
+              style: TextStyle(
+                fontSize: width * 0.035,
+                color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Add error widget for weather
+  Widget _buildWeatherError(
+    BuildContext context,
+    double width,
+    double height,
+    bool isDarkMode,
+    LanguageProvider languageProvider,
+    WeatherProvider weatherProvider,
+  ) {
+    return Container(
+      height: 180,
+      margin: EdgeInsets.only(bottom: 20),
+      decoration: BoxDecoration(
+        color: isDarkMode ? Colors.grey.shade900 : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
+          width: 1.5,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.cloud_off,
+              size: 50,
+              color: isDarkMode ? Colors.grey.shade600 : Colors.grey.shade400,
+            ),
+            SizedBox(height: height * 0.01),
+            Text(
+              _getLocalizedString('weather_unavailable', languageProvider),
+              style: TextStyle(
+                fontSize: width * 0.035,
+                color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+            SizedBox(height: height * 0.01),
+            TextButton(
+              onPressed: () {
+                weatherProvider.refreshWeather();
+              },
+              child: Text(
+                _getLocalizedString('retry', languageProvider),
+                style: TextStyle(
+                  color: AppColors.primaryGreen,
+                  fontSize: width * 0.035,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -381,13 +472,14 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _buildWeatherOverview(
     BuildContext context, 
-    List weatherData, 
+    List<Weather> weatherData, 
     double titleFontSize, 
     double baseFontSize, 
     double iconSizeMedium, 
     double width, 
     bool isDarkMode,
     LanguageProvider languageProvider,
+    Weather? currentWeather,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -406,7 +498,10 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: () {},
+                onPressed: () {
+                  // Navigate to weather screen
+                  // You can add navigation here if needed
+                },
                 child: Text(
                   _getLocalizedString('view_all', languageProvider),
                   style: TextStyle(color: AppColors.primaryGreen, fontSize: baseFontSize * 0.9),
@@ -418,32 +513,43 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 12),
         SizedBox(
           height: 180, // Increased height to prevent overflow
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: weatherData.length,
-            physics: const BouncingScrollPhysics(),
-            itemBuilder: (context, index) {
-              final weather = weatherData[index];
-              final localizedCondition = _getLocalizedWeatherCondition(weather.condition, languageProvider.currentLanguage);
-              return _buildWeatherCard(
-                weather, 
-                index == 0, 
-                isDarkMode, 
-                baseFontSize, 
-                iconSizeMedium, 
-                width,
-                localizedCondition,
-                languageProvider,
-              );
-            },
-          ),
+          child: weatherData.isEmpty
+              ? Center(
+                  child: Text(
+                    _getLocalizedString('no_weather_data', languageProvider),
+                    style: TextStyle(
+                      color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: weatherData.length > 5 ? 5 : weatherData.length, // Show max 5 days
+                  physics: const BouncingScrollPhysics(),
+                  itemBuilder: (context, index) {
+                    final weather = weatherData[index];
+                    final date = DateTime.now().add(Duration(days: index));
+                    final localizedCondition = _getLocalizedWeatherCondition(weather.condition, languageProvider.currentLanguage);
+                    return _buildWeatherCard(
+                      weather, 
+                      index == 0, 
+                      isDarkMode, 
+                      baseFontSize, 
+                      iconSizeMedium, 
+                      width,
+                      localizedCondition,
+                      languageProvider,
+                      date,
+                    );
+                  },
+                ),
         ),
       ],
     );
   }
 
   Widget _buildWeatherCard(
-    dynamic weather, 
+    Weather weather, 
     bool isToday, 
     bool isDarkMode, 
     double baseFontSize, 
@@ -451,17 +557,18 @@ class DashboardScreen extends StatelessWidget {
     double width,
     String localizedCondition,
     LanguageProvider languageProvider,
+    DateTime date,
   ) {
     Color cardColor = const Color(0xFFF5F5F5);
-    if (weather.condition.contains('Sunny')) {
+    if (weather.condition.toLowerCase().contains('sun') || weather.condition.toLowerCase().contains('clear')) {
       cardColor = const Color(0xFFFFF3E0);
-    } else if (weather.condition.contains('Rain')) {
+    } else if (weather.condition.toLowerCase().contains('rain')) {
       cardColor = const Color(0xFFE3F2FD);
     }
     if (isDarkMode) cardColor = Colors.grey.shade900.withOpacity(0.7);
 
     // Localize day names
-    final day = _getLocalizedDay(weather.date, languageProvider.currentLanguage);
+    final day = _getLocalizedDayFromDate(date, languageProvider.currentLanguage);
 
     return Container(
       width: 120,
@@ -500,7 +607,7 @@ class DashboardScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${weather.temperature}°C',
+                '${weather.temperature.round()}°C',
                 style: TextStyle(
                   fontSize: baseFontSize * 1.2,
                   fontWeight: FontWeight.w800,
@@ -879,7 +986,10 @@ class DashboardScreen extends StatelessWidget {
     return region;
   }
 
-  String _getLocalizedDay(String day, Language language) {
+  String _getLocalizedDayFromDate(DateTime date, Language language) {
+    // Get day abbreviation from date
+    final dayAbbr = DateFormat('E').format(date);
+    
     final dayMap = {
       'Mon': {'english': 'Mon', 'amharic': 'ሰኞ', 'afanOromo': 'Wiixata'},
       'Tue': {'english': 'Tue', 'amharic': 'ማክሰኞ', 'afanOromo': 'Qibxata'},
@@ -890,39 +1000,43 @@ class DashboardScreen extends StatelessWidget {
       'Sun': {'english': 'Sun', 'amharic': 'እሑድ', 'afanOromo': 'Dilbata'},
     };
 
-    final shortDay = day.split(' ')[0]; // Extract day abbreviation
-    if (dayMap.containsKey(shortDay)) {
+    if (dayMap.containsKey(dayAbbr)) {
       switch (language) {
         case Language.english:
-          return dayMap[shortDay]!['english']!;
+          return dayMap[dayAbbr]!['english']!;
         case Language.amharic:
-          return dayMap[shortDay]!['amharic']!;
+          return dayMap[dayAbbr]!['amharic']!;
         case Language.afanOromo:
-          return dayMap[shortDay]!['afanOromo']!;
+          return dayMap[dayAbbr]!['afanOromo']!;
       }
     }
-    return day;
+    return dayAbbr;
   }
 
   String _getWeatherIcon(String condition) {
-    if (condition.contains('Sunny')) return '☀️';
-    if (condition.contains('Rain')) return '🌧️';
-    if (condition.contains('Cloud')) return '☁️';
-    if (condition.contains('Clear')) return '🌤️';
+    condition = condition.toLowerCase();
+    if (condition.contains('sun') || condition.contains('clear')) return '☀️';
+    if (condition.contains('rain')) return '🌧️';
+    if (condition.contains('cloud')) return '☁️';
+    if (condition.contains('part')) return '⛅';
+    if (condition.contains('thunder') || condition.contains('storm')) return '⚡';
     return '🌡️';
   }
 
   String _getLocalizedWeatherCondition(String condition, Language language) {
     final conditionMap = {
-      'Sunny': {'english': 'Sunny', 'amharic': 'ፀሃያማ', 'afanOromo': 'Aduu'},
-      'Partly Cloudy': {'english': 'Partly Cloudy', 'amharic': 'ከፊል ደመናማ', 'afanOromo': 'Duumeessa qooda'},
-      'Cloudy': {'english': 'Cloudy', 'amharic': 'ደመናማ', 'afanOromo': 'Duumeessa'},
-      'Rainy': {'english': 'Rainy', 'amharic': 'ዝናባማ', 'afanOromo': 'Rooba'},
-      'Clear': {'english': 'Clear', 'amharic': 'ንጹህ', 'afanOromo': 'Qulqulluu'},
+      'clear': {'english': 'Clear', 'amharic': 'ንጹህ', 'afanOromo': 'Qulqulluu'},
+      'sunny': {'english': 'Sunny', 'amharic': 'ፀሃያማ', 'afanOromo': 'Aduu'},
+      'partly cloudy': {'english': 'Partly Cloudy', 'amharic': 'ከፊል ደመናማ', 'afanOromo': 'Duumeessa qooda'},
+      'cloudy': {'english': 'Cloudy', 'amharic': 'ደመናማ', 'afanOromo': 'Duumeessa'},
+      'rainy': {'english': 'Rainy', 'amharic': 'ዝናባማ', 'afanOromo': 'Rooba'},
+      'rain': {'english': 'Rain', 'amharic': 'ዝናብ', 'afanOromo': 'Bokkaa'},
     };
 
+    final lowerCondition = condition.toLowerCase();
+    
     for (final key in conditionMap.keys) {
-      if (condition.contains(key)) {
+      if (lowerCondition.contains(key)) {
         switch (language) {
           case Language.english:
             return conditionMap[key]!['english']!;
@@ -938,10 +1052,10 @@ class DashboardScreen extends StatelessWidget {
 
   String _getLocalizedCrop(String crop, Language language) {
     final cropMap = {
-      'Maize': {'english': 'Maize', 'amharic': 'ገብስ', 'afanOromo': 'Booqqee'},
-      'Wheat': {'english': 'Wheat', 'amharic': 'ስንዴ', 'afanOromo': 'Qamadiin'},
+      'Maize': {'english': 'Maize', 'amharic': 'በቆሎ', 'afanOromo': 'Booqqee'},
+      'Wheat': {'english': 'Wheat', 'amharic': 'ስንዴ', 'afanOromo': 'Qamadi'},
       'Teff': {'english': 'Teff', 'amharic': 'ጤፍ', 'afanOromo': 'Xaafii'},
-      'Barley': {'english': 'Barley', 'amharic': 'ገብስ', 'afanOromo': 'Booqqee'},
+      'Barley': {'english': 'Barley', 'amharic': 'ገብስ', 'afanOromo': 'Garbuu'},
       'Coffee': {'english': 'Coffee', 'amharic': 'ቡና', 'afanOromo': 'Buna'},
     };
 

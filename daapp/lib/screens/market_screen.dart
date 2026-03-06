@@ -86,11 +86,11 @@ class _MarketScreenState extends State<MarketScreen> {
         
         final List<MarketPrice> combinedData = [];
         
-        if (mockData != null && mockData.isNotEmpty) {
+        if (mockData.isNotEmpty) {
           combinedData.addAll(mockData);
         }
         
-        if (additionalData != null && additionalData.isNotEmpty) {
+        if (additionalData.isNotEmpty) {
           combinedData.addAll(additionalData);
         }
         
@@ -373,8 +373,6 @@ class _MarketScreenState extends State<MarketScreen> {
     List<MarketPrice> filtered = [];
     try {
       filtered = _marketPrices.where((p) {
-        if (p == null) return false;
-        
         final englishCropName = p.crop ?? '';
         final englishMarketName = p.market ?? '';
         final searchTerm = _searchController.text.toLowerCase();

@@ -3,9 +3,211 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:geolocator/geolocator.dart';
+import '../services/weather_service.dart';
+import '../models/weather.dart';
 
-class WeatherScreen extends StatelessWidget {
+class WeatherScreen extends StatefulWidget {
   const WeatherScreen({super.key});
+
+  @override
+  State<WeatherScreen> createState() => _WeatherScreenState();
+}
+
+class _WeatherScreenState extends State<WeatherScreen> {
+  final WeatherService _weatherService = WeatherService();
+  Weather? _currentWeather;
+  List<Weather> _forecast = [];
+  bool _isLoading = true;
+  String? _errorMessage;
+  bool _locationPermissionDenied = false;
+  String _selectedLocation = 'Current Location';
+  final List<Map<String, dynamic>> _savedLocations = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _checkLocationAndFetchWeather();
+  }
+
+  Future<void> _checkLocationAndFetchWeather() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _locationPermissionDenied = false;
+    });
+
+    try {
+      // Check if location services are enabled
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        setState(() {
+          _errorMessage = 'location_services_disabled';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // Check and request permissions
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          setState(() {
+            _errorMessage = 'location_permission_denied';
+            _locationPermissionDenied = true;
+            _isLoading = false;
+          });
+          return;
+        }
+      }
+      
+      if (permission == LocationPermission.deniedForever) {
+        setState(() {
+          _errorMessage = 'location_permission_permanent';
+          _locationPermissionDenied = true;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // Get current position
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+      );
+
+      await _fetchWeatherData(position.latitude, position.longitude);
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'location_error';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _fetchWeatherData(double lat, double lon) async {
+    try {
+      // Fetch current weather and forecast in parallel
+      final results = await Future.wait([
+        _weatherService.getCurrentWeather(lat, lon),
+        _weatherService.getForecast(lat, lon),
+      ]);
+
+      setState(() {
+        _currentWeather = results[0] as Weather;
+        _forecast = results[1] as List<Weather>;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'weather_fetch_error';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _detectLocation() async {
+    await _checkLocationAndFetchWeather();
+  }
+
+  Future<void> _selectLocation(Map<String, dynamic> location) async {
+    setState(() {
+      _isLoading = true;
+      _selectedLocation = location['name'];
+    });
+
+    await _fetchWeatherData(
+      location['latitude'],
+      location['longitude'],
+    );
+  }
+
+  String _getWeatherIcon(String condition) {
+    condition = condition.toLowerCase();
+    if (condition.contains('sun') || condition.contains('clear')) return '☀️';
+    if (condition.contains('cloud') && condition.contains('part')) return '⛅';
+    if (condition.contains('cloud')) return '☁️';
+    if (condition.contains('rain') && condition.contains('light')) return '🌦️';
+    if (condition.contains('rain')) return '🌧️';
+    if (condition.contains('thunder') || condition.contains('storm')) return '⚡';
+    if (condition.contains('fog') || condition.contains('mist')) return '🌫️';
+    if (condition.contains('snow')) return '❄️';
+    return '☀️'; // default
+  }
+
+  String _getConditionTextKey(String condition) {
+    condition = condition.toLowerCase();
+    if (condition.contains('sun') || condition.contains('clear')) return 'sunny';
+    if (condition.contains('cloud') && condition.contains('part')) return 'partly_cloudy';
+    if (condition.contains('cloud')) return 'cloudy';
+    if (condition.contains('rain') && condition.contains('light')) return 'light_rain';
+    if (condition.contains('rain')) return 'rainy';
+    if (condition.contains('thunder') || condition.contains('storm')) return 'storm';
+    if (condition.contains('fog') || condition.contains('mist')) return 'foggy';
+    if (condition.contains('snow')) return 'snowy';
+    return 'sunny';
+  }
+
+  String _getFarmingAdvice(Weather weather) {
+    // Simple farming advice based on weather conditions
+    if (weather.temperature > 35) {
+      return 'high_temp_advice';
+    } else if (weather.temperature < 10) {
+      return 'low_temp_advice';
+    } else if (weather.condition.toLowerCase().contains('rain')) {
+      return 'rain_advice';
+    } else if (weather.humidity > 80) {
+      return 'high_humidity_advice';
+    } else if (weather.windSpeed > 20) {
+      return 'high_wind_advice';
+    } else {
+      return 'optimal_conditions_advice';
+    }
+  }
+
+  String _getDaySummaryKey(Weather weather) {
+    if (weather.temperature > 30) return 'hot_day';
+    if (weather.condition.toLowerCase().contains('rain')) return 'rainy_day';
+    return 'perfect_farming_day';
+  }
+
+  String _getPlantingAdviceKey(Weather weather) {
+    if (weather.temperature > 30) return 'delay_planting_advice';
+    return 'planting_advice';
+  }
+
+  String _getWateringAdviceKey(Weather weather) {
+    if (weather.humidity > 70) return 'reduce_watering_advice';
+    return 'watering_advice';
+  }
+
+  String _getHarvestAdviceKey(Weather weather) {
+    if (weather.condition.toLowerCase().contains('rain')) return 'delay_harvest_advice';
+    return 'harvest_advice';
+  }
+
+  String _getSoilMoistureKey(Weather weather) {
+    if (weather.humidity > 70) return 'soil_moisture_high';
+    if (weather.humidity < 40) return 'soil_moisture_low';
+    return 'soil_moisture_optimal';
+  }
+
+  String _getSprayingSafetyKey(Weather weather) {
+    return weather.windSpeed > 15 ? 'not_safe_for_spraying' : 'safe_for_spraying';
+  }
+
+  String _getWarningKey(Weather weather) {
+    if (weather.temperature > 35) return 'heat_warning';
+    if (weather.windSpeed > 25) return 'wind_warning';
+    if (weather.condition.toLowerCase().contains('storm')) return 'storm_warning';
+    return '';
+  }
+
+  bool _shouldShowWarning(Weather weather) {
+    return weather.temperature > 35 || 
+           weather.windSpeed > 25 ||
+           weather.condition.toLowerCase().contains('storm');
+  }
 
   // Helper method for responsive weather metrics
   Widget _buildResponsiveWeatherMetric(
@@ -47,7 +249,7 @@ class WeatherScreen extends StatelessWidget {
           ),
           SizedBox(height: screenWidth * 0.003),
           Text(
-            label,
+            languageProvider.getLocalizedString(label),
             style: TextStyle(
               fontSize: screenWidth * 0.022,
               color: Colors.white.withOpacity(0.7),
@@ -65,9 +267,10 @@ class WeatherScreen extends StatelessWidget {
   Widget _buildAdvicePoint(
     BuildContext context,
     IconData icon,
-    String text,
+    String textKey,
     Color color,
     bool isDarkMode,
+    LanguageProvider languageProvider,
   ) {
     final screenWidth = MediaQuery.of(context).size.width;
     
@@ -89,7 +292,7 @@ class WeatherScreen extends StatelessWidget {
         SizedBox(width: screenWidth * 0.02),
         Expanded(
           child: Text(
-            text,
+            languageProvider.getLocalizedString(textKey),
             style: TextStyle(
               fontSize: screenWidth * 0.03,
               color: isDarkMode ? Colors.white70 : Colors.grey.shade800,
@@ -171,8 +374,8 @@ class WeatherScreen extends StatelessWidget {
     DateTime date,
     String condition,
     String conditionTextKey,
-    int highTemp,
-    int lowTemp,
+    double highTemp,
+    double lowTemp,
     bool isToday,
     bool isDarkMode,
     LanguageProvider languageProvider,
@@ -245,7 +448,7 @@ class WeatherScreen extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(
-                  text: '$highTemp°',
+                  text: '${highTemp.round()}°',
                   style: TextStyle(
                     fontSize: screenWidth * 0.028,
                     fontWeight: FontWeight.w700,
@@ -260,7 +463,7 @@ class WeatherScreen extends StatelessWidget {
                   ),
                 ),
                 TextSpan(
-                  text: '$lowTemp°',
+                  text: '${lowTemp.round()}°',
                   style: TextStyle(
                     fontSize: screenWidth * 0.024,
                     color: Colors.grey.shade600,
@@ -378,58 +581,70 @@ class WeatherScreen extends StatelessWidget {
   ) {
     final screenWidth = MediaQuery.of(context).size.width;
     
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: screenWidth * 0.04,
-        vertical: screenWidth * 0.018,
-      ),
-      decoration: BoxDecoration(
-        gradient: selected
-            ? LinearGradient(
-                colors: [
-                  AppColors.primaryGreen,
-                  AppColors.secondaryGreen,
-                ],
-              )
-            : null,
-        color: selected
-            ? null
-            : isDarkMode
-                ? Colors.grey.shade800
-                : Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: selected
-              ? AppColors.primaryGreen
-              : isDarkMode
-                  ? Colors.grey.shade700
-                  : Colors.grey.shade300,
-          width: selected ? 0 : 1,
+    return GestureDetector(
+      onTap: () {
+        // Find location from saved locations
+        final location = _savedLocations.firstWhere(
+          (loc) => loc['key'] == locationKey,
+          orElse: () => {'key': locationKey, 'name': locationKey},
+        );
+        if (location.containsKey('latitude')) {
+          _selectLocation(location);
+        }
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: screenWidth * 0.04,
+          vertical: screenWidth * 0.018,
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (selected)
-            Icon(
-              Icons.check_circle,
-              size: screenWidth * 0.03,
-              color: Colors.white.withOpacity(0.9),
-            ),
-          if (selected) SizedBox(width: screenWidth * 0.008),
-          Text(
-            languageProvider.getLocalizedString(locationKey),
-            style: TextStyle(
-              fontSize: screenWidth * 0.028,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected
-                  ? Colors.white
-                  : isDarkMode
-                      ? Colors.grey.shade300
-                      : Colors.grey.shade700,
-            ),
+        decoration: BoxDecoration(
+          gradient: selected
+              ? LinearGradient(
+                  colors: [
+                    AppColors.primaryGreen,
+                    AppColors.secondaryGreen,
+                  ],
+                )
+              : null,
+          color: selected
+              ? null
+              : isDarkMode
+                  ? Colors.grey.shade800
+                  : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? AppColors.primaryGreen
+                : isDarkMode
+                    ? Colors.grey.shade700
+                    : Colors.grey.shade300,
+            width: selected ? 0 : 1,
           ),
-        ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected)
+              Icon(
+                Icons.check_circle,
+                size: screenWidth * 0.03,
+                color: Colors.white.withOpacity(0.9),
+              ),
+            if (selected) SizedBox(width: screenWidth * 0.008),
+            Text(
+              languageProvider.getLocalizedString(locationKey),
+              style: TextStyle(
+                fontSize: screenWidth * 0.028,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected
+                    ? Colors.white
+                    : isDarkMode
+                        ? Colors.grey.shade300
+                        : Colors.grey.shade700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -441,9 +656,7 @@ class WeatherScreen extends StatelessWidget {
     return Container(
       margin: EdgeInsets.symmetric(horizontal: screenWidth * 0.02, vertical: screenWidth * 0.025),
       child: ElevatedButton.icon(
-        onPressed: () {
-          // Detect location functionality
-        },
+        onPressed: _detectLocation,
         style: ElevatedButton.styleFrom(
           backgroundColor: isDarkMode ? Colors.blue.shade800 : Colors.blue.shade50,
           foregroundColor: isDarkMode ? Colors.white : Colors.blue.shade800,
@@ -469,6 +682,83 @@ class WeatherScreen extends StatelessWidget {
           style: TextStyle(
             fontSize: screenWidth * 0.03,
             fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Error/Permission Widget
+  Widget _buildErrorWidget(BuildContext context, bool isDarkMode, LanguageProvider languageProvider) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    
+    return SliverFillRemaining(
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.all(screenWidth * 0.08),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                _locationPermissionDenied ? Icons.location_off : Icons.error_outline,
+                size: screenWidth * 0.15,
+                color: _locationPermissionDenied ? Colors.orange : Colors.red,
+              ),
+              SizedBox(height: screenWidth * 0.05),
+              Text(
+                languageProvider.getLocalizedString(_errorMessage ?? 'unknown_error'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: screenWidth * 0.04,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: screenWidth * 0.02),
+              Text(
+                languageProvider.getLocalizedString('please_try_again'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: screenWidth * 0.035,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              SizedBox(height: screenWidth * 0.08),
+              ElevatedButton(
+                onPressed: _detectLocation,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: screenWidth * 0.08,
+                    vertical: screenWidth * 0.04,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  languageProvider.getLocalizedString('retry'),
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.035,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              if (_locationPermissionDenied) ...[
+                SizedBox(height: screenWidth * 0.03),
+                TextButton(
+                  onPressed: () {
+                    Geolocator.openAppSettings();
+                  },
+                  child: Text(
+                    languageProvider.getLocalizedString('open_settings'),
+                    style: TextStyle(
+                      fontSize: screenWidth * 0.03,
+                      color: Colors.blue,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -519,6 +809,66 @@ class WeatherScreen extends StatelessWidget {
     final appBarHeight = screenHeight * 0.24;
     final temperatureFontSize = screenWidth * 0.11;
     final locationFontSize = screenWidth * 0.04;
+
+    // Show loading state
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primaryGreen),
+              ),
+              SizedBox(height: screenWidth * 0.04),
+              Text(
+                languageProvider.getLocalizedString('fetching_weather'),
+                style: TextStyle(
+                  fontSize: screenWidth * 0.04,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Show error state
+    if (_errorMessage != null) {
+      return Scaffold(
+        backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
+        body: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              expandedHeight: appBarHeight.clamp(200, 230),
+              floating: false,
+              pinned: true,
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              flexibleSpace: FlexibleSpaceBar(
+                background: Container(
+                  margin: EdgeInsets.all(screenWidth * 0.035),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0xFF2C3E50),
+                        const Color(0xFF3498DB).withOpacity(0.9),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+              ),
+            ),
+            _buildErrorWidget(context, isDarkMode, languageProvider),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
@@ -589,7 +939,8 @@ class WeatherScreen extends StatelessWidget {
                                             SizedBox(width: screenWidth * 0.012),
                                             Flexible(
                                               child: Text(
-                                                languageProvider.getLocalizedString('addis_ababa'),
+                                                _currentWeather?.cityName ?? 
+                                                languageProvider.getLocalizedString('unknown_location'),
                                                 style: TextStyle(
                                                   fontSize: locationFontSize.clamp(14, 16),
                                                   fontWeight: FontWeight.w700,
@@ -632,7 +983,9 @@ class WeatherScreen extends StatelessWidget {
                                     ),
                                     child: Center(
                                       child: Text(
-                                        '☀️',
+                                        _currentWeather != null 
+                                            ? _getWeatherIcon(_currentWeather!.condition)
+                                            : '☀️',
                                         style: TextStyle(
                                           fontSize: screenWidth * 0.055,
                                         ),
@@ -655,7 +1008,9 @@ class WeatherScreen extends StatelessWidget {
                                     textBaseline: TextBaseline.alphabetic,
                                     children: [
                                       Text(
-                                        '28',
+                                        _currentWeather != null 
+                                            ? '${_currentWeather!.temperature.round()}'
+                                            : '--',
                                         style: TextStyle(
                                           fontSize: temperatureFontSize.clamp(28, 40),
                                           fontWeight: FontWeight.w900,
@@ -663,23 +1018,29 @@ class WeatherScreen extends StatelessWidget {
                                           height: 0.8,
                                         ),
                                       ),
-                                      SizedBox(width: screenWidth * 0.008),
-                                      Transform.translate(
-                                        offset: Offset(0, -temperatureFontSize * 0.12),
-                                        child: Text(
-                                          '.5°C',
-                                          style: TextStyle(
-                                            fontSize: temperatureFontSize * 0.3,
-                                            fontWeight: FontWeight.w700,
-                                            color: Colors.white.withOpacity(0.95),
+                                      if (_currentWeather != null) ...[
+                                        SizedBox(width: screenWidth * 0.008),
+                                        Transform.translate(
+                                          offset: Offset(0, -temperatureFontSize * 0.12),
+                                          child: Text(
+                                            '.${(_currentWeather!.temperature - _currentWeather!.temperature.truncate()).abs().toStringAsFixed(0)}°C',
+                                            style: TextStyle(
+                                              fontSize: temperatureFontSize * 0.3,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white.withOpacity(0.95),
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                   SizedBox(height: screenHeight * 0.002),
                                   Text(
-                                    languageProvider.getLocalizedString('sunny'),
+                                    _currentWeather != null
+                                        ? languageProvider.getLocalizedString(
+                                            _getConditionTextKey(_currentWeather!.condition)
+                                          )
+                                        : '--',
                                     style: TextStyle(
                                       fontSize: screenWidth * 0.032,
                                       color: Colors.white.withOpacity(0.9),
@@ -714,8 +1075,10 @@ class WeatherScreen extends StatelessWidget {
                                   children: [
                                     _buildResponsiveWeatherMetric(
                                       context,
-                                      '65%',
-                                      languageProvider.getLocalizedString('humidity'),
+                                      _currentWeather != null
+                                          ? '${_currentWeather!.humidity}%'
+                                          : '--',
+                                      'humidity',
                                       Icons.water_drop,
                                       languageProvider,
                                     ),
@@ -726,8 +1089,10 @@ class WeatherScreen extends StatelessWidget {
                                     ),
                                     _buildResponsiveWeatherMetric(
                                       context,
-                                      '10 km/h',
-                                      languageProvider.getLocalizedString('wind'),
+                                      _currentWeather != null
+                                          ? '${_currentWeather!.windSpeed.toStringAsFixed(1)} km/h'
+                                          : '--',
+                                      'wind',
                                       Icons.air,
                                       languageProvider,
                                     ),
@@ -738,8 +1103,10 @@ class WeatherScreen extends StatelessWidget {
                                     ),
                                     _buildResponsiveWeatherMetric(
                                       context,
-                                      '1013 hPa',
-                                      languageProvider.getLocalizedString('pressure'),
+                                      _currentWeather != null
+                                          ? '${_currentWeather!.pressure} hPa'
+                                          : '--',
+                                      'pressure',
                                       Icons.compress,
                                       languageProvider,
                                     ),
@@ -768,185 +1135,79 @@ class WeatherScreen extends StatelessWidget {
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 // 7-Day Forecast with Horizontal Scroll - Reduced height
-                _buildSection(
-                  context,
-                  '7_day_forecast',
-                  'plan_farming_activities',
-                  SizedBox(
-                    height: screenHeight * 0.17,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      shrinkWrap: true,
-                      itemCount: 7,
-                      itemBuilder: (context, index) {
-                        final date = DateTime.now().add(Duration(days: index));
-                        final conditions = ['☀️', '⛅', '🌧️', '🌤️', '🌦️', '⚡', '🌫️'];
-                        final conditionTextKeys = [
-                          'sunny',
-                          'partly_cloudy',
-                          'rainy',
-                          'mostly_sunny',
-                          'light_rain',
-                          'storm',
-                          'foggy'
-                        ];
-                        
-                        return _buildForecastCard(
-                          context,
-                          date,
-                          conditions[index % conditions.length],
-                          conditionTextKeys[index % conditionTextKeys.length],
-                          30 - index,
-                          25 - index,
-                          index == 0,
-                          isDarkMode,
-                          languageProvider,
-                        );
-                      },
+                if (_forecast.isNotEmpty)
+                  _buildSection(
+                    context,
+                    '7_day_forecast',
+                    'plan_farming_activities',
+                    SizedBox(
+                      height: screenHeight * 0.17,
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        shrinkWrap: true,
+                        itemCount: _forecast.length > 7 ? 7 : _forecast.length,
+                        itemBuilder: (context, index) {
+                          final weather = _forecast[index];
+                          final date = DateTime.now().add(Duration(days: index));
+                          
+                          return _buildForecastCard(
+                            context,
+                            date,
+                            _getWeatherIcon(weather.condition),
+                            _getConditionTextKey(weather.condition),
+                            weather.temperature + 2, // Approx high
+                            weather.temperature - 3, // Approx low
+                            index == 0,
+                            isDarkMode,
+                            languageProvider,
+                          );
+                        },
+                      ),
                     ),
+                    languageProvider,
                   ),
-                  languageProvider,
-                ),
 
                 SizedBox(height: screenHeight * 0.025),
 
                 // Today's Weather Description Section for Farmers
-                _buildSection(
-                  context,
-                  'todays_weather_description',
-                  'farmers_guide_today',
-                  Container(
-                    padding: EdgeInsets.all(screenWidth * 0.03),
-                    decoration: BoxDecoration(
-                      color: isDarkMode ? Colors.grey.shade900.withOpacity(0.5) : Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                        width: 1,
+                if (_currentWeather != null)
+                  _buildSection(
+                    context,
+                    'todays_weather_description',
+                    'farmers_guide_today',
+                    Container(
+                      padding: EdgeInsets.all(screenWidth * 0.03),
+                      decoration: BoxDecoration(
+                        color: isDarkMode ? Colors.grey.shade900.withOpacity(0.5) : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.05),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Weather Summary
-                        Row(
-                          children: [
-                            Container(
-                              padding: EdgeInsets.all(screenWidth * 0.02),
-                              decoration: BoxDecoration(
-                                color: Colors.amber.withOpacity(isDarkMode ? 0.15 : 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.wb_sunny,
-                                color: Colors.amber,
-                                size: screenWidth * 0.05,
-                              ),
-                            ),
-                            SizedBox(width: screenWidth * 0.025),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    languageProvider.getLocalizedString('weather_summary'),
-                                    style: TextStyle(
-                                      fontSize: screenWidth * 0.032,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                  SizedBox(height: screenHeight * 0.004),
-                                  Text(
-                                    languageProvider.getLocalizedString('perfect_farming_day'),
-                                    style: TextStyle(
-                                      fontSize: screenWidth * 0.036,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDarkMode ? Colors.white : Colors.black,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        
-                        SizedBox(height: screenHeight * 0.015),
-                        
-                        // Plain Language Description
-                        Text(
-                          languageProvider.getLocalizedString('today_is_sunny'),
-                          style: TextStyle(
-                            fontSize: screenWidth * 0.032,
-                            color: isDarkMode ? Colors.white70 : Colors.grey.shade800,
-                            height: 1.5,
-                          ),
-                        ),
-                        
-                        SizedBox(height: screenHeight * 0.012),
-                        
-                        // Farming Advice Points
-                        Column(
-                          children: [
-                            _buildAdvicePoint(
-                              context,
-                              Icons.agriculture,
-                              languageProvider.getLocalizedString('planting_advice'),
-                              Colors.green,
-                              isDarkMode,
-                            ),
-                            SizedBox(height: screenHeight * 0.01),
-                            _buildAdvicePoint(
-                              context,
-                              Icons.water_drop,
-                              languageProvider.getLocalizedString('watering_advice'),
-                              Colors.blue,
-                              isDarkMode,
-                            ),
-                            SizedBox(height: screenHeight * 0.01),
-                            _buildAdvicePoint(
-                              context,
-                              Icons.insights,
-                              languageProvider.getLocalizedString('harvest_advice'),
-                              Colors.orange,
-                              isDarkMode,
-                            ),
-                          ],
-                        ),
-                        
-                        SizedBox(height: screenHeight * 0.015),
-                        
-                        // Soil Condition
-                        Container(
-                          padding: EdgeInsets.all(screenWidth * 0.025),
-                          decoration: BoxDecoration(
-                            color: Colors.brown.withOpacity(isDarkMode ? 0.1 : 0.05),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: Colors.brown.withOpacity(0.3),
-                            ),
-                          ),
-                          child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Weather Summary
+                          Row(
                             children: [
                               Container(
-                                padding: EdgeInsets.all(screenWidth * 0.018),
+                                padding: EdgeInsets.all(screenWidth * 0.02),
                                 decoration: BoxDecoration(
-                                  color: Colors.brown.withOpacity(0.2),
-                                  shape: BoxShape.circle,
+                                  color: Colors.amber.withOpacity(isDarkMode ? 0.15 : 0.1),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
-                                  Icons.grass,
-                                  color: Colors.brown.shade700,
-                                  size: screenWidth * 0.04,
+                                  Icons.wb_sunny,
+                                  color: Colors.amber,
+                                  size: screenWidth * 0.05,
                                 ),
                               ),
                               SizedBox(width: screenWidth * 0.025),
@@ -955,31 +1216,300 @@ class WeatherScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      languageProvider.getLocalizedString('soil_condition'),
+                                      languageProvider.getLocalizedString('weather_summary'),
                                       style: TextStyle(
-                                        fontSize: screenWidth * 0.03,
+                                        fontSize: screenWidth * 0.032,
                                         fontWeight: FontWeight.w600,
-                                        color: Colors.brown.shade700,
+                                        color: Colors.grey.shade600,
                                       ),
                                     ),
-                                    SizedBox(height: screenHeight * 0.002),
+                                    SizedBox(height: screenHeight * 0.004),
                                     Text(
-                                      languageProvider.getLocalizedString('soil_moisture_optimal'),
-                                      style: TextStyle(
-                                        fontSize: screenWidth * 0.028,
-                                        color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
+                                      languageProvider.getLocalizedString(
+                                        _getDaySummaryKey(_currentWeather!)
                                       ),
+                                      style: TextStyle(
+                                        fontSize: screenWidth * 0.036,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDarkMode ? Colors.white : Colors.black,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ],
                                 ),
                               ),
-                              Text(
-                                '65%',
-                                style: TextStyle(
-                                  fontSize: screenWidth * 0.034,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.brown.shade800,
+                            ],
+                          ),
+                          
+                          SizedBox(height: screenHeight * 0.015),
+                          
+                          // Plain Language Description
+                          Text(
+                            languageProvider.getLocalizedString(
+                              _getFarmingAdvice(_currentWeather!)
+                            ),
+                            style: TextStyle(
+                              fontSize: screenWidth * 0.032,
+                              color: isDarkMode ? Colors.white70 : Colors.grey.shade800,
+                              height: 1.5,
+                            ),
+                          ),
+                          
+                          SizedBox(height: screenHeight * 0.012),
+                          
+                          // Farming Advice Points
+                          Column(
+                            children: [
+                              _buildAdvicePoint(
+                                context,
+                                Icons.agriculture,
+                                _getPlantingAdviceKey(_currentWeather!),
+                                Colors.green,
+                                isDarkMode,
+                                languageProvider,
+                              ),
+                              SizedBox(height: screenHeight * 0.01),
+                              _buildAdvicePoint(
+                                context,
+                                Icons.water_drop,
+                                _getWateringAdviceKey(_currentWeather!),
+                                Colors.blue,
+                                isDarkMode,
+                                languageProvider,
+                              ),
+                              SizedBox(height: screenHeight * 0.01),
+                              _buildAdvicePoint(
+                                context,
+                                Icons.insights,
+                                _getHarvestAdviceKey(_currentWeather!),
+                                Colors.orange,
+                                isDarkMode,
+                                languageProvider,
+                              ),
+                            ],
+                          ),
+                          
+                          SizedBox(height: screenHeight * 0.015),
+                          
+                          // Soil Condition
+                          Container(
+                            padding: EdgeInsets.all(screenWidth * 0.025),
+                            decoration: BoxDecoration(
+                              color: Colors.brown.withOpacity(isDarkMode ? 0.1 : 0.05),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.brown.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: EdgeInsets.all(screenWidth * 0.018),
+                                  decoration: BoxDecoration(
+                                    color: Colors.brown.withOpacity(0.2),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.grass,
+                                    color: Colors.brown.shade700,
+                                    size: screenWidth * 0.04,
+                                  ),
                                 ),
+                                SizedBox(width: screenWidth * 0.025),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        languageProvider.getLocalizedString('soil_condition'),
+                                        style: TextStyle(
+                                          fontSize: screenWidth * 0.03,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.brown.shade700,
+                                        ),
+                                      ),
+                                      SizedBox(height: screenHeight * 0.002),
+                                      Text(
+                                        languageProvider.getLocalizedString(
+                                          _getSoilMoistureKey(_currentWeather!)
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: screenWidth * 0.028,
+                                          color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '${_currentWeather!.humidity}%',
+                                  style: TextStyle(
+                                    fontSize: screenWidth * 0.034,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.brown.shade800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    languageProvider,
+                  ),
+
+                SizedBox(height: screenHeight * 0.025),
+
+                // Weather Details for Farmers
+                if (_currentWeather != null)
+                  _buildSection(
+                    context,
+                    'farm_weather_details',
+                    'essential_farming_info',
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      childAspectRatio: 1.15,
+                      crossAxisSpacing: screenWidth * 0.02,
+                      mainAxisSpacing: screenHeight * 0.012,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        _buildFarmerDetailCard(
+                          context,
+                          'rainfall',
+                          '${_currentWeather!.rainfall?.toStringAsFixed(1) ?? '0'} mm',
+                          'chance_tomorrow',
+                          Icons.cloudy_snowing,
+                          Colors.lightBlue,
+                          Colors.lightBlue,
+                          isDarkMode,
+                          languageProvider,
+                        ),
+                        _buildFarmerDetailCard(
+                          context,
+                          'growing_degree',
+                          (_currentWeather!.temperature * 0.5).toStringAsFixed(1),
+                          'accumulated_heat',
+                          Icons.thermostat_auto,
+                          Colors.orange,
+                          Colors.orange,
+                          isDarkMode,
+                          languageProvider,
+                        ),
+                        _buildFarmerDetailCard(
+                          context,
+                          'wind_speed',
+                          '${_currentWeather!.windSpeed.toStringAsFixed(1)} km/h',
+                          _getSprayingSafetyKey(_currentWeather!),
+                          Icons.air,
+                          _currentWeather!.windSpeed > 15 ? Colors.red : Colors.green,
+                          _currentWeather!.windSpeed > 15 ? Colors.red : Colors.green,
+                          isDarkMode,
+                          languageProvider,
+                        ),
+                        _buildFarmerDetailCard(
+                          context,
+                          'sunlight_hours',
+                          '${(12 - (_currentWeather!.clouds / 100 * 6)).toStringAsFixed(1)} hrs',
+                          'today_duration',
+                          Icons.wb_sunny,
+                          Colors.amber,
+                          Colors.amber,
+                          isDarkMode,
+                          languageProvider,
+                        ),
+                      ],
+                    ),
+                    languageProvider,
+                  ),
+
+                SizedBox(height: screenHeight * 0.025),
+
+                // Weather Alert
+                if (_currentWeather != null && _shouldShowWarning(_currentWeather!))
+                  Container(
+                    margin: EdgeInsets.symmetric(horizontal: screenWidth * 0.02),
+                    padding: EdgeInsets.all(screenWidth * 0.03),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.orange.shade50,
+                          Colors.orange.shade100.withOpacity(0.7),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.orange.shade200, width: 1),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(screenWidth * 0.018),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade100,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.notifications_active,
+                            color: Colors.orange,
+                            size: screenWidth * 0.045,
+                          ),
+                        ),
+                        SizedBox(width: screenWidth * 0.02),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      languageProvider.getLocalizedString('farming_alert'),
+                                      style: TextStyle(
+                                        fontSize: screenWidth * 0.032,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.orange.shade800,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  SizedBox(width: screenWidth * 0.012),
+                                  Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: screenWidth * 0.015,
+                                      vertical: screenHeight * 0.001,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.orange.shade100,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      languageProvider.getLocalizedString('important'),
+                                      style: TextStyle(
+                                        fontSize: screenWidth * 0.024,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.orange.shade800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: screenHeight * 0.005),
+                              Text(
+                                languageProvider.getLocalizedString(
+                                  _getWarningKey(_currentWeather!)
+                                ),
+                                style: TextStyle(
+                                  fontSize: screenWidth * 0.028,
+                                  color: Colors.orange.shade700,
+                                  height: 1.3,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
@@ -987,163 +1517,6 @@ class WeatherScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  languageProvider,
-                ),
-
-                SizedBox(height: screenHeight * 0.025),
-
-                // Weather Details for Farmers
-                _buildSection(
-                  context,
-                  'farm_weather_details',
-                  'essential_farming_info',
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    childAspectRatio: 1.15,
-                    crossAxisSpacing: screenWidth * 0.02,
-                    mainAxisSpacing: screenHeight * 0.012,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      _buildFarmerDetailCard(
-                        context,
-                        'rainfall',
-                        '30%',
-                        'chance_tomorrow',
-                        Icons.cloudy_snowing,
-                        Colors.lightBlue,
-                        Colors.lightBlue,
-                        isDarkMode,
-                        languageProvider,
-                      ),
-                      _buildFarmerDetailCard(
-                        context,
-                        'growing_degree',
-                        '15.2',
-                        'accumulated_heat',
-                        Icons.thermostat_auto,
-                        Colors.orange,
-                        Colors.orange,
-                        isDarkMode,
-                        languageProvider,
-                      ),
-                      _buildFarmerDetailCard(
-                        context,
-                        'wind_speed',
-                        '10 km/h',
-                        'safe_for_spraying',
-                        Icons.air,
-                        Colors.green,
-                        Colors.green,
-                        isDarkMode,
-                        languageProvider,
-                      ),
-                      _buildFarmerDetailCard(
-                        context,
-                        'sunlight_hours',
-                        '8.5 hrs',
-                        'today_duration',
-                        Icons.wb_sunny,
-                        Colors.amber,
-                        Colors.amber,
-                        isDarkMode,
-                        languageProvider,
-                      ),
-                    ],
-                  ),
-                  languageProvider,
-                ),
-
-                SizedBox(height: screenHeight * 0.025),
-
-                // Weather Alert
-                Container(
-                  margin: EdgeInsets.symmetric(horizontal: screenWidth * 0.02),
-                  padding: EdgeInsets.all(screenWidth * 0.03),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.orange.shade50,
-                        Colors.orange.shade100.withOpacity(0.7),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.orange.shade200, width: 1),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(screenWidth * 0.018),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade100,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.notifications_active,
-                          color: Colors.orange,
-                          size: screenWidth * 0.045,
-                        ),
-                      ),
-                      SizedBox(width: screenWidth * 0.02),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    languageProvider.getLocalizedString('farming_alert'),
-                                    style: TextStyle(
-                                      fontSize: screenWidth * 0.032,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.orange.shade800,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                SizedBox(width: screenWidth * 0.012),
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: screenWidth * 0.015,
-                                    vertical: screenHeight * 0.001,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.shade100,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    languageProvider.getLocalizedString('important'),
-                                    style: TextStyle(
-                                      fontSize: screenWidth * 0.024,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.orange.shade800,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: screenHeight * 0.005),
-                            Text(
-                              languageProvider.getLocalizedString('optimal_planting_window'),
-                              style: TextStyle(
-                                fontSize: screenWidth * 0.028,
-                                color: Colors.orange.shade700,
-                                height: 1.3,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
 
                 SizedBox(height: screenHeight * 0.025),
 
@@ -1182,21 +1555,28 @@ class WeatherScreen extends StatelessWidget {
                       margin: EdgeInsets.symmetric(horizontal: screenWidth * 0.02),
                       child: ListView.builder(
                         scrollDirection: Axis.horizontal,
-                        itemCount: 5,
+                        itemCount: _savedLocations.isEmpty ? 1 : _savedLocations.length,
                         itemBuilder: (context, index) {
-                          final locationKeys = [
-                            'addis_ababa',
-                            'oromia',
-                            'amhara',
-                            'tigray',
-                            'snnpr'
-                          ];
+                          if (_savedLocations.isEmpty) {
+                            return Padding(
+                              padding: EdgeInsets.only(right: screenWidth * 0.015),
+                              child: _buildLocationChip(
+                                context,
+                                'add_location',
+                                false,
+                                isDarkMode,
+                                languageProvider,
+                              ),
+                            );
+                          }
+                          
+                          final location = _savedLocations[index];
                           return Padding(
-                            padding: EdgeInsets.only(right: index < 4 ? screenWidth * 0.015 : 0),
+                            padding: EdgeInsets.only(right: index < _savedLocations.length - 1 ? screenWidth * 0.015 : 0),
                             child: _buildLocationChip(
                               context,
-                              locationKeys[index],
-                              index == 0,
+                              location['key'],
+                              _selectedLocation == location['name'],
                               isDarkMode,
                               languageProvider,
                             ),

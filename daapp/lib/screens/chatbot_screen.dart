@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:farmer_assistant/widgets/chat_bubble.dart';
+import 'package:farmer_assistant/models/chat.dart';
+import 'package:farmer_assistant/services/gemini_service.dart';
 
 // App Colors
 class AppColors {
@@ -12,47 +15,6 @@ class AppColors {
   static const Color darkGray = Color(0xFF121212);
 }
 
-// Chat Message Model
-class ChatMessage {
-  final String id;
-  final String text;
-  final bool isUser;
-  final DateTime timestamp;
-  final String? imageUrl;
-
-  ChatMessage({
-    required this.id,
-    required this.text,
-    required this.isUser,
-    required this.timestamp,
-    this.imageUrl,
-  });
-
-  String get formattedTime {
-    final now = DateTime.now();
-    final difference = now.difference(timestamp);
-    
-    if (difference.inMinutes < 1) return 'Just now';
-    if (difference.inMinutes < 60) return '${difference.inMinutes}m';
-    if (difference.inHours < 24) return '${difference.inHours}h';
-    return '${difference.inDays}d';
-  }
-}
-
-// Chat Question Model
-class ChatQuestion {
-  final String id;
-  final String text;
-  final IconData icon;
-
-  ChatQuestion({
-    required this.id,
-    required this.text,
-    required this.icon,
-  });
-}
-
-// Main Chat Screen
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({super.key});
 
@@ -64,119 +26,32 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
-  
+  final GeminiService _geminiService = GeminiService();
+
   List<ChatMessage> _messages = [];
-  List<ChatQuestion> _quickQuestions = [];
+  bool _isLoading = false;
+  bool _isTyping = false;
 
   @override
   void initState() {
     super.initState();
-    // Initialize messages and questions in didChangeDependencies
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final languageProvider = Provider.of<LanguageProvider>(context, listen: true);
-    _updateLocalizedData(languageProvider);
-  }
 
-  void _updateLocalizedData(LanguageProvider languageProvider) {
-    // Update messages
     if (_messages.isEmpty) {
-      _messages = _getChatHistory(languageProvider);
-    } else {
-      // Update existing messages (only system messages)
-      for (int i = 0; i < _messages.length; i++) {
-        if (!_messages[i].isUser) {
-          final localizedText = _getLocalizedAIResponse(_messages[i].text, languageProvider);
-          _messages[i] = ChatMessage(
-            id: _messages[i].id,
-            text: localizedText,
-            isUser: _messages[i].isUser,
-            timestamp: _messages[i].timestamp,
-            imageUrl: _messages[i].imageUrl,
-          );
-        }
-      }
+      _messages = [
+        ChatMessage(
+          id: 'welcome_${DateTime.now().millisecondsSinceEpoch}',
+          text: languageProvider.getLocalizedString('chat_welcome'),
+          isUser: false,
+          timestamp: DateTime.now(),
+        ),
+      ];
     }
-    
-    // Update quick questions
-    _quickQuestions = _getQuickQuestions(languageProvider);
-  }
-
-  List<ChatMessage> _getChatHistory(LanguageProvider languageProvider) {
-    return [
-      ChatMessage(
-        id: '1',
-        text: languageProvider.getLocalizedString('chat_welcome'),
-        isUser: false,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
-      ),
-      ChatMessage(
-        id: '2',
-        text: languageProvider.getLocalizedString('chat_question_maize'),
-        isUser: true,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 9)),
-      ),
-      ChatMessage(
-        id: '3',
-        text: languageProvider.getLocalizedString('chat_response_maize'),
-        isUser: false,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 8)),
-      ),
-      ChatMessage(
-        id: '4',
-        text: languageProvider.getLocalizedString('chat_question_pest'),
-        isUser: true,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
-      ),
-    ];
-  }
-
-  List<ChatQuestion> _getQuickQuestions(LanguageProvider languageProvider) {
-    return [
-      ChatQuestion(
-        id: '1',
-        text: languageProvider.getLocalizedString('quick_plant_season'),
-        icon: Icons.calendar_today,
-      ),
-      ChatQuestion(
-        id: '2',
-        text: languageProvider.getLocalizedString('quick_pest_control'),
-        icon: Icons.bug_report,
-      ),
-      ChatQuestion(
-        id: '3',
-        text: languageProvider.getLocalizedString('quick_soil_care'),
-        icon: Icons.grass,
-      ),
-      ChatQuestion(
-        id: '4',
-        text: languageProvider.getLocalizedString('quick_irrigation'),
-        icon: Icons.water_drop,
-      ),
-      ChatQuestion(
-        id: '5',
-        text: languageProvider.getLocalizedString('quick_fertilizers'),
-        icon: Icons.eco,
-      ),
-      ChatQuestion(
-        id: '6',
-        text: languageProvider.getLocalizedString('quick_harvest'),
-        icon: Icons.schedule,
-      ),
-      ChatQuestion(
-        id: '7',
-        text: languageProvider.getLocalizedString('quick_weather'),
-        icon: Icons.cloud,
-      ),
-      ChatQuestion(
-        id: '8',
-        text: languageProvider.getLocalizedString('quick_crop_rotation'),
-        icon: Icons.autorenew,
-      ),
-    ];
   }
 
   @override
@@ -186,11 +61,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final isDarkMode = theme.brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    
-    // Calculate card sizes based on screen dimensions
-    final cardWidth = screenWidth * 0.28;
-    final cardHeight = screenHeight * 0.1;
-    final sectionHeight = screenHeight * 0.14;
+
+    // Responsive font sizes
+    final double appBarTitleSize = screenHeight * 0.018;
+    final double appBarSubtitleSize = screenHeight * 0.013;
+    final double inputHintSize = screenHeight * 0.016;
+    final double inputTextSize = screenHeight * 0.016;
+    final double sendButtonSize = screenHeight * 0.02;
 
     return Scaffold(
       appBar: PreferredSize(
@@ -210,16 +87,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.03, vertical: screenHeight * 0.01),
             child: Row(
               children: [
-                // Back Button
                 IconButton(
                   icon: Icon(
                     Icons.arrow_back,
                     size: screenHeight * 0.022,
                     color: isDarkMode ? Colors.white70 : const Color(0xFF666666),
                   ),
-                  onPressed: () {
-                    Navigator.pop(context);
-                  },
+                  onPressed: () => Navigator.pop(context),
                   padding: EdgeInsets.zero,
                   constraints: BoxConstraints(minWidth: screenHeight * 0.04),
                 ),
@@ -247,16 +121,20 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       Text(
                         languageProvider.getLocalizedString('farm_assistant'),
                         style: TextStyle(
-                          fontSize: screenHeight * 0.018,
+                          fontSize: appBarTitleSize,
                           fontWeight: FontWeight.w600,
                           color: isDarkMode ? Colors.white : Colors.black,
                         ),
                       ),
                       Text(
-                        languageProvider.getLocalizedString('online_real_time'),
+                        _isTyping
+                            ? languageProvider.getLocalizedString('typing')
+                            : languageProvider.getLocalizedString('online_real_time'),
                         style: TextStyle(
-                          fontSize: screenHeight * 0.013,
-                          color: isDarkMode ? const Color(0xFFAAAAAA) : const Color(0xFF666666),
+                          fontSize: appBarSubtitleSize,
+                          color: _isTyping
+                              ? AppColors.primaryGreen
+                              : (isDarkMode ? const Color(0xFFAAAAAA) : const Color(0xFF666666)),
                         ),
                       ),
                     ],
@@ -292,73 +170,18 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 itemCount: _messages.length,
                 itemBuilder: (context, index) {
                   final message = _messages[index];
-                  return _buildChatBubble(message, theme, screenWidth);
+                  return ChatBubble(
+                    message: message.text,
+                    isUser: message.isUser,
+                    time: message.formattedTime,
+                    imageUrl: message.imageUrl,
+                  );
                 },
               ),
             ),
           ),
 
-          // Quick Questions
-          Container(
-            height: sectionHeight,
-            padding: EdgeInsets.symmetric(
-              horizontal: screenWidth * 0.03,
-              vertical: screenHeight * 0.008,
-            ),
-            decoration: BoxDecoration(
-              color: isDarkMode ? Colors.black : Colors.white,
-              border: Border(
-                top: BorderSide(
-                  color: isDarkMode ? const Color(0xFF333333) : const Color(0xFFEEEEEE),
-                  width: 1,
-                ),
-                bottom: BorderSide(
-                  color: isDarkMode ? const Color(0xFF333333) : const Color(0xFFEEEEEE),
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: screenWidth * 0.01,
-                    vertical: screenHeight * 0.004,
-                  ),
-                  child: Text(
-                    languageProvider.getLocalizedString('quick_questions'),
-                    style: TextStyle(
-                      fontSize: screenHeight * 0.015,
-                      fontWeight: FontWeight.w600,
-                      color: isDarkMode ? Colors.white70 : const Color(0xFF555555),
-                    ),
-                  ),
-                ),
-                SizedBox(height: screenHeight * 0.004),
-                Expanded(
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _quickQuestions.length,
-                    itemBuilder: (context, index) {
-                      final question = _quickQuestions[index];
-                      return Padding(
-                        padding: EdgeInsets.only(right: screenWidth * 0.02),
-                        child: _buildQuickQuestion(
-                          question,
-                          theme,
-                          cardWidth,
-                          cardHeight,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Message Input
+          // Message Input (without quick questions and mic)
           Container(
             padding: EdgeInsets.fromLTRB(
               screenWidth * 0.03,
@@ -377,9 +200,11 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   icon: Icon(
                     Icons.attach_file,
                     size: screenHeight * 0.022,
-                    color: isDarkMode ? Colors.white70 : const Color(0xFF666666),
+                    color: _isLoading
+                        ? (isDarkMode ? Colors.grey.shade700 : Colors.grey.shade400)
+                        : (isDarkMode ? Colors.white70 : const Color(0xFF666666)),
                   ),
-                  onPressed: () => _attachFile(context, languageProvider),
+                  onPressed: _isLoading ? null : () => _attachFile(context, languageProvider),
                   padding: EdgeInsets.all(screenHeight * 0.008),
                   constraints: BoxConstraints(minWidth: screenHeight * 0.04),
                 ),
@@ -399,58 +224,59 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                           child: TextField(
                             controller: _messageController,
                             focusNode: _focusNode,
+                            enabled: !_isLoading,
                             decoration: InputDecoration(
                               hintText: languageProvider.getLocalizedString('ask_about_farming'),
                               border: InputBorder.none,
                               hintStyle: TextStyle(
-                                fontSize: screenHeight * 0.016,
+                                fontSize: inputHintSize,
                                 color: isDarkMode
                                     ? const Color(0xFF888888)
                                     : const Color(0xFF999999),
                               ),
                             ),
                             style: TextStyle(
-                              fontSize: screenHeight * 0.016,
+                              fontSize: inputTextSize,
                               color: isDarkMode ? Colors.white : Colors.black,
                             ),
                             maxLines: null,
                             minLines: 1,
-                            onSubmitted: (value) => _sendMessage(languageProvider),
+                            onSubmitted: (_) => _sendMessage(languageProvider),
                           ),
                         ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.mic,
-                            size: screenHeight * 0.022,
-                            color: AppColors.primaryGreen,
-                          ),
-                          onPressed: () => _startVoiceInput(context, languageProvider),
-                          padding: EdgeInsets.all(screenHeight * 0.008),
-                          constraints: BoxConstraints(minWidth: screenHeight * 0.04),
-                        ),
+                        // Removed microphone button
                       ],
                     ),
                   ),
                 ),
 
-                // Send Button
                 SizedBox(width: screenWidth * 0.02),
+
+                // Send Button
                 Container(
                   width: screenHeight * 0.045,
                   height: screenHeight * 0.045,
                   decoration: BoxDecoration(
-                    color: AppColors.primaryGreen,
+                    color: _isLoading ? Colors.grey : AppColors.primaryGreen,
                     shape: BoxShape.circle,
                   ),
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.send,
-                      color: Colors.white,
-                      size: screenHeight * 0.02,
-                    ),
-                    onPressed: () => _sendMessage(languageProvider),
-                    padding: EdgeInsets.zero,
-                  ),
+                  child: _isLoading
+                      ? const Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        )
+                      : IconButton(
+                          icon: Icon(
+                            Icons.send,
+                            color: Colors.white,
+                            size: sendButtonSize,
+                          ),
+                          onPressed: () => _sendMessage(languageProvider),
+                          padding: EdgeInsets.zero,
+                        ),
                 ),
               ],
             ),
@@ -460,207 +286,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  Widget _buildChatBubble(ChatMessage message, ThemeData theme, double screenWidth) {
-    final isUser = message.isUser;
-    final isDarkMode = theme.brightness == Brightness.dark;
-    final fontSize = screenWidth * 0.037;
-
-    return Container(
-      margin: EdgeInsets.only(bottom: screenWidth * 0.03),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
-        children: [
-          if (!isUser)
-            Container(
-              width: screenWidth * 0.07,
-              height: screenWidth * 0.07,
-              margin: EdgeInsets.only(top: 2, right: screenWidth * 0.02),
-              decoration: const BoxDecoration(
-                color: AppColors.primaryGreen,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.agriculture,
-                  color: Colors.white,
-                  size: screenWidth * 0.035,
-                ),
-              ),
-            ),
-          
-          Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: screenWidth * 0.75,
-              ),
-              child: Column(
-                crossAxisAlignment:
-                    isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: screenWidth * 0.03,
-                      vertical: screenWidth * 0.025,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isUser
-                          ? AppColors.primaryGreen
-                          : isDarkMode
-                              ? const Color(0xFF222222)
-                              : Colors.white,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(screenWidth * 0.04),
-                        topRight: Radius.circular(screenWidth * 0.04),
-                        bottomLeft: isUser
-                            ? Radius.circular(screenWidth * 0.04)
-                            : Radius.circular(screenWidth * 0.01),
-                        bottomRight: isUser
-                            ? Radius.circular(screenWidth * 0.01)
-                            : Radius.circular(screenWidth * 0.04),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 2,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      message.text,
-                      style: TextStyle(
-                        fontSize: fontSize,
-                        color: isUser
-                            ? Colors.white
-                            : isDarkMode
-                                ? Colors.white
-                                : Colors.black,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: screenWidth * 0.01),
-                  Padding(
-                    padding: EdgeInsets.only(
-                      left: isUser ? 0 : screenWidth * 0.02,
-                      right: isUser ? screenWidth * 0.02 : 0,
-                    ),
-                    child: Text(
-                      message.formattedTime,
-                      style: TextStyle(
-                        fontSize: screenWidth * 0.028,
-                        color: isDarkMode ? const Color(0xFF888888) : const Color(0xFF777777),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          
-          if (isUser)
-            Container(
-              width: screenWidth * 0.07,
-              height: screenWidth * 0.07,
-              margin: EdgeInsets.only(top: 2, left: screenWidth * 0.02),
-              decoration: BoxDecoration(
-                color: isDarkMode ? const Color(0xFF333333) : const Color(0xFFDDDDDD),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.person,
-                  color: Colors.white,
-                  size: screenWidth * 0.035,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickQuestion(
-    ChatQuestion question,
-    ThemeData theme,
-    double cardWidth,
-    double cardHeight,
-  ) {
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTap: () => _sendQuickQuestion(question.text),
-      child: Container(
-        width: cardWidth,
-        height: cardHeight,
-        decoration: BoxDecoration(
-          color: isDarkMode ? const Color(0xFF222222) : Colors.white,
-          borderRadius: BorderRadius.circular(cardWidth * 0.08),
-          border: Border.all(
-            color: isDarkMode ? const Color(0xFF333333) : const Color(0xFFEEEEEE),
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: cardHeight * 0.35,
-              height: cardHeight * 0.35,
-              margin: EdgeInsets.only(bottom: cardHeight * 0.02),
-              decoration: BoxDecoration(
-                color: AppColors.primaryGreen.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(cardWidth * 0.04),
-              ),
-              child: Center(
-                child: Icon(
-                  question.icon,
-                  color: AppColors.primaryGreen,
-                  size: cardHeight * 0.22,
-                ),
-              ),
-            ),
-            Container(
-              height: cardHeight * 0.4,
-              padding: EdgeInsets.symmetric(horizontal: cardWidth * 0.03),
-              child: Center(
-                child: Text(
-                  question.text,
-                  style: TextStyle(
-                    fontSize: cardWidth * 0.085,
-                    fontWeight: FontWeight.w500,
-                    color: isDarkMode ? Colors.white70 : const Color(0xFF333333),
-                    height: 1.15,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _sendMessage([LanguageProvider? languageProvider]) {
-    languageProvider ??= Provider.of<LanguageProvider>(context, listen: false);
-    
+  Future<void> _sendMessage(LanguageProvider languageProvider) async {
     final text = _messageController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isLoading) return;
 
-    // Add user message
     setState(() {
       _messages.add(ChatMessage(
         id: 'user_${DateTime.now().millisecondsSinceEpoch}',
@@ -668,76 +297,57 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         isUser: true,
         timestamp: DateTime.now(),
       ));
+      _isLoading = true;
+      _isTyping = true;
     });
 
-    // Clear input
     _messageController.clear();
     _focusNode.unfocus();
+    _scrollToBottom();
 
-    // Simulate AI response
-    Future.delayed(const Duration(milliseconds: 500), () {
+    try {
+      final response = await _geminiService.getFarmingResponse(text);
+
       setState(() {
         _messages.add(ChatMessage(
           id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
-          text: _getAIResponse(text, languageProvider!),
+          text: response,
           isUser: false,
           timestamp: DateTime.now(),
         ));
+        _isLoading = false;
+        _isTyping = false;
       });
 
-      // Scroll to bottom
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-          );
-        }
+      _scrollToBottom();
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _isTyping = false;
       });
-    });
-  }
 
-  void _sendQuickQuestion(String question) {
-    _messageController.text = question;
-    _sendMessage();
-  }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(languageProvider.getLocalizedString('ai_error')),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
 
-  String _getAIResponse(String userMessage, LanguageProvider languageProvider) {
-    final lowerMessage = userMessage.toLowerCase();
-
-    if (lowerMessage.contains('plant') && lowerMessage.contains('maize')) {
-      return languageProvider.getLocalizedString('ai_response_maize');
-    } else if (lowerMessage.contains('pest') ||
-        lowerMessage.contains('insect')) {
-      return languageProvider.getLocalizedString('ai_response_pest');
-    } else if (lowerMessage.contains('water') ||
-        lowerMessage.contains('irrigat')) {
-      return languageProvider.getLocalizedString('ai_response_irrigation');
-    } else if (lowerMessage.contains('soil') ||
-        lowerMessage.contains('fertiliz')) {
-      return languageProvider.getLocalizedString('ai_response_soil');
-    } else if (lowerMessage.contains('weather') ||
-        lowerMessage.contains('rain')) {
-      return languageProvider.getLocalizedString('ai_response_weather');
-    } else if (lowerMessage.contains('harvest') ||
-        lowerMessage.contains('yield')) {
-      return languageProvider.getLocalizedString('ai_response_harvest');
-    } else {
-      return languageProvider.getLocalizedString('ai_response_general');
+      print('Error getting AI response: $e');
     }
   }
 
-  String _getLocalizedAIResponse(String originalResponse, LanguageProvider languageProvider) {
-    // Map original English responses to localized ones
-    final responseMap = {
-      'The best time to plant maize in Ethiopia is during the main rainy season from June to July. Make sure soil temperature is above 15°C.':
-        languageProvider.getLocalizedString('ai_response_maize'),
-      'Hello! I\'m your AI Farming Assistant. How can I help you today?':
-        languageProvider.getLocalizedString('chat_welcome'),
-    };
-
-    return responseMap[originalResponse] ?? originalResponse;
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   void _showMenuOptions(BuildContext context, LanguageProvider languageProvider) {
@@ -818,7 +428,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               setState(() {
                 _messages.clear();
                 _messages.add(ChatMessage(
-                  id: 'welcome',
+                  id: 'welcome_${DateTime.now().millisecondsSinceEpoch}',
                   text: languageProvider.getLocalizedString('chat_welcome'),
                   isUser: false,
                   timestamp: DateTime.now(),
@@ -839,15 +449,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(languageProvider.getLocalizedString('attachment_coming_soon')),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _startVoiceInput(BuildContext context, LanguageProvider languageProvider) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(languageProvider.getLocalizedString('voice_input_coming_soon')),
         duration: const Duration(seconds: 2),
       ),
     );

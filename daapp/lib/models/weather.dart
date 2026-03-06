@@ -1,40 +1,77 @@
-import 'package:flutter/material.dart';
-
-class WeatherData {
-  final String condition;
+class Weather {
+  final String cityName;
   final double temperature;
-  final int humidity;
-  final double precipitation;
-  final double windSpeed;
-  final String date;
+  final double feelsLike;
+  final String condition;
   final String icon;
-  final String description;
+  final int humidity;
+  final double windSpeed;
+  final int pressure;
+  final double? rainfall;
+  final int clouds;
+  final DateTime timestamp;
 
-  WeatherData({
-    required this.condition,
+  Weather({
+    required this.cityName,
     required this.temperature,
-    required this.humidity,
-    required this.precipitation,
-    required this.windSpeed,
-    required this.date,
+    required this.feelsLike,
+    required this.condition,
     required this.icon,
-    required this.description,
+    required this.humidity,
+    required this.windSpeed,
+    required this.pressure,
+    this.rainfall,
+    required this.clouds,
+    required this.timestamp,
   });
 
-  Color get color {
-    switch (condition.toLowerCase()) {
-      case 'sunny':
-        return const Color(0xFFFFC107);
-      case 'partly cloudy':
-        return const Color(0xFF607D8B);
-      case 'cloudy':
-        return const Color(0xFF757575);
-      case 'rainy':
-        return const Color(0xFF2196F3);
-      case 'stormy':
-        return const Color(0xFF9C27B0);
-      default:
-        return const Color(0xFF4CAF50);
-    }
+  factory Weather.fromJson(Map<String, dynamic> json) {
+    // Handle different API response structures
+    final main = json['main'] ?? {};
+    final weather = json['weather'] != null && json['weather'].isNotEmpty
+        ? json['weather'][0]
+        : {};
+    final wind = json['wind'] ?? {};
+    final clouds = json['clouds'] ?? {};
+    final rain = json['rain'] ?? {};
+
+    return Weather(
+      cityName: json['name'] ?? 'Unknown',
+      temperature: (main['temp'] ?? 0).toDouble(),
+      feelsLike: (main['feels_like'] ?? 0).toDouble(),
+      condition: weather['description'] ?? 'clear',
+      icon: weather['icon'] ?? '01d',
+      humidity: main['humidity'] ?? 0,
+      windSpeed: (wind['speed'] ?? 0).toDouble(),
+      pressure: main['pressure'] ?? 0,
+      rainfall: rain['1h'] != null ? (rain['1h'] as num).toDouble() : null,
+      clouds: clouds['all'] ?? 0,
+      timestamp: DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'name': cityName,
+      'main': {
+        'temp': temperature,
+        'feels_like': feelsLike,
+        'humidity': humidity,
+        'pressure': pressure,
+      },
+      'weather': [
+        {
+          'description': condition,
+          'icon': icon,
+        }
+      ],
+      'wind': {
+        'speed': windSpeed,
+      },
+      'clouds': {
+        'all': clouds,
+      },
+      'rain': rainfall != null ? {'1h': rainfall} : {},
+    };
   }
 }

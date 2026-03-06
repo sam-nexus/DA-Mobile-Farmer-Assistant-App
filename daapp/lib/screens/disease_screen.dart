@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart'; // Added
+import 'dart:io'; // Added for File
 import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
@@ -17,6 +19,8 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   int _currentStep = 0;
   bool _isAnalyzing = false;
   Map<String, dynamic>? _detectionResult;
+  XFile? _selectedImage; // Added to store selected/captured image
+  final ImagePicker _picker = ImagePicker(); // Added image picker instance
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +34,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     final screenHeight = MediaQuery.of(context).size.height;
     
     // Calculate responsive font sizes based on screen dimensions
-     double getFontSize(double baseSize) {
+    double getFontSize(double baseSize) {
       final smallestDimension = screenWidth < screenHeight ? screenWidth : screenHeight;
       if (smallestDimension < 350) return baseSize * 0.8;
       if (smallestDimension < 400) return baseSize * 0.9;
@@ -44,7 +48,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     final largeFontSize = getFontSize(18);
     
     // Calculate responsive spacing
-     double getSpacing(double baseSpacing) {
+    double getSpacing(double baseSpacing) {
       if (screenHeight < 600) return baseSpacing * 0.7;
       if (screenHeight < 700) return baseSpacing * 0.85;
       if (screenHeight < 800) return baseSpacing;
@@ -154,10 +158,6 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                   ),
                 ),
               ),
-
-
-
-
 
               // Step Indicator
               Container(
@@ -515,61 +515,74 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
           ),
           SizedBox(height: mediumSpacing),
 
-          // Camera Preview
-          Container(
-            height: screenHeight * 0.22,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: isDarkMode
-                    ? [
-                        Colors.grey.shade900,
-                        Colors.grey.shade800,
-                      ]
-                    : [
-                        Colors.white,
-                        Colors.grey.shade50,
-                      ],
+          // Camera Preview (shows selected image if any)
+          GestureDetector(
+            onTap: _takePhoto, // Tap to take photo (optional)
+            child: Container(
+              height: screenHeight * 0.22,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDarkMode
+                      ? [
+                          Colors.grey.shade900,
+                          Colors.grey.shade800,
+                        ]
+                      : [
+                          Colors.white,
+                          Colors.grey.shade50,
+                        ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade200,
+                  width: 2,
+                ),
               ),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade200,
-                width: 2,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: screenWidth * 0.2,
-                  height: screenWidth * 0.2,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        AppColors.primaryGreen,
-                        AppColors.secondaryGreen,
+              child: _selectedImage == null
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: screenWidth * 0.2,
+                          height: screenWidth * 0.2,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                AppColors.primaryGreen,
+                                AppColors.secondaryGreen,
+                              ],
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.photo_camera_outlined,
+                            color: Colors.white,
+                            size: screenWidth * 0.08,
+                          ),
+                        ),
+                        SizedBox(height: mediumSpacing),
+                        Text(
+                          _getLocalizedString('tap_to_capture', languageProvider),
+                          style: TextStyle(
+                            fontSize: bodyFontSize,
+                            color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
                       ],
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.file(
+                        File(_selectedImage!.path),
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                      ),
                     ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.photo_camera_outlined,
-                    color: Colors.white,
-                    size: screenWidth * 0.08,
-                  ),
-                ),
-                SizedBox(height: mediumSpacing),
-                Text(
-                  _getLocalizedString('tap_to_capture', languageProvider),
-                  style: TextStyle(
-                    fontSize: bodyFontSize,
-                    color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
             ),
           ),
           SizedBox(height: largeSpacing),
@@ -579,9 +592,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    // Select from gallery
-                  },
+                  onPressed: _pickImageFromGallery, // Updated
                   icon: Icon(
                     Icons.photo_library_outlined,
                     size: screenWidth * 0.045,
@@ -613,31 +624,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
               SizedBox(width: screenWidth * 0.04),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _currentStep = 1;
-                      _isAnalyzing = true;
-                      
-                      // Simulate analysis
-                      Future.delayed(const Duration(seconds: 2), () {
-                        if (mounted) {
-                          setState(() {
-                            _isAnalyzing = false;
-                            _currentStep = 2;
-                            _detectionResult = {
-                              'name': 'Maize Leaf Blight',
-                              'localizedName': _getLocalizedDiseaseName('Maize Leaf Blight', languageProvider.currentLanguage, languageProvider),
-                              'confidence': 92.5,
-                              'description': _getLocalizedString('blight_description', languageProvider),
-                              'treatment': _getLocalizedString('blight_treatment', languageProvider),
-                              'severity': _getLocalizedString('high_risk', languageProvider),
-                              'severityColor': Colors.red,
-                            };
-                          });
-                        }
-                      });
-                    });
-                  },
+                  onPressed: _takePhoto, // Updated
                   icon: Icon(
                     Icons.camera_alt_outlined,
                     size: screenWidth * 0.045,
@@ -670,6 +657,70 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
+  // New methods for image picking
+  Future<void> _pickImageFromGallery() async {
+    try {
+      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+        _startAnalysis();
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error picking image: $e')),
+      );
+    }
+  }
+
+  Future<void> _takePhoto() async {
+    try {
+      final XFile? image = await _picker.pickImage(source: ImageSource.camera);
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+        _startAnalysis();
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error taking photo: $e')),
+      );
+    }
+  }
+
+  void _startAnalysis() {
+    setState(() {
+      _currentStep = 1;
+      _isAnalyzing = true;
+    });
+
+    // Simulate analysis (same as before)
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+          _currentStep = 2;
+          _detectionResult = {
+            'name': 'Maize Leaf Blight',
+            'localizedName': _getLocalizedDiseaseName(
+              'Maize Leaf Blight',
+              Provider.of<LanguageProvider>(context, listen: false).currentLanguage,
+              Provider.of<LanguageProvider>(context, listen: false),
+            ),
+            'confidence': 92.5,
+            'description': _getLocalizedString('blight_description', Provider.of<LanguageProvider>(context, listen: false)),
+            'treatment': _getLocalizedString('blight_treatment', Provider.of<LanguageProvider>(context, listen: false)),
+            'severity': _getLocalizedString('high_risk', Provider.of<LanguageProvider>(context, listen: false)),
+            'severityColor': Colors.red,
+          };
+        });
+      }
+    });
+  }
+
+  // All remaining methods unchanged
   Widget _buildAnalyzingStep(
     BuildContext context,
     double screenWidth,

@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import '../screens/login_screen.dart';
-import '../screens/register_screen.dart';
+import '../screens/onboarding_screen.dart';
 import '../providers/language_provider.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -179,7 +179,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
                   Spacer(),
 
-                  // App Logo
+                  // App Logo - Shadow removed
                   AnimatedBuilder(
                     animation: _fadeAnimation,
                     builder: (context, child) {
@@ -200,18 +200,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                             ? size.width * 0.3
                             : size.height * 0.2,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.3),
-                              blurRadius: 20,
-                              spreadRadius: 2,
-                              offset: Offset(0, 10),
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(48),
+                          // No boxShadow - removed the black shadow
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(54),
                           child: Image.asset(
                             'assets/images/appicon.png',
                             fit: BoxFit.contain,
@@ -219,7 +212,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                               return Container(
                                 decoration: BoxDecoration(
                                   color: AppColors.primaryGreen.withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(24),
+                                  borderRadius: BorderRadius.circular(48),
                                 ),
                                 child: Center(
                                   child: Icon(
@@ -339,7 +332,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                   context,
                                   PageRouteBuilder(
                                     pageBuilder: (context, animation, secondaryAnimation) =>
-                                        const RegisterScreen(),
+                                        const OnboardingScreen(),
                                     transitionsBuilder:
                                         (context, animation, secondaryAnimation, child) {
                                       return FadeTransition(
@@ -385,7 +378,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         SizedBox(height: _getResponsiveFontSize(context, 16)),
 
                         // Login Button
-                        Container(
+                        SizedBox(
                           width: double.infinity,
                           child: Material(
                             borderRadius: BorderRadius.circular(16),

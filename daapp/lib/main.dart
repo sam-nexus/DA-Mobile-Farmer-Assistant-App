@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart'; // Add this import
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import 'package:farmer_assistant/screens/welcome_screen.dart';
 import 'package:farmer_assistant/screens/main_app_screen.dart';
 import 'package:farmer_assistant/theme/app_theme.dart';
+import 'package:farmer_assistant/providers/weather_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Load environment variables - ADD THIS LINE
+  await dotenv.load(fileName: ".env");
   
   final prefs = await SharedPreferences.getInstance();
   final isDarkMode = prefs.getBool('isDarkMode') ?? false;
@@ -43,6 +48,7 @@ void main() async {
         ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider.value(value: languageProvider),
+        ChangeNotifierProvider(create: (_) => WeatherProvider()..initializeWeather()),
       ],
       child: const FarmerAssistantApp(),
     ),

@@ -367,7 +367,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: DropdownButtonFormField<String>(
-                              value: _selectedRegion,
+                              initialValue: _selectedRegion,
                               decoration: InputDecoration(
                                 labelText: languageProvider.getLocalizedString('region'),
                                 prefixIcon: const Icon(Icons.location_on),
@@ -424,7 +424,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: DropdownButtonFormField<String>(
-                              value: _selectedLanguage,
+                              initialValue: _selectedLanguage,
                               decoration: InputDecoration(
                                 labelText: languageProvider.getLocalizedString('preferred_language'),
                                 prefixIcon: const Icon(Icons.language),

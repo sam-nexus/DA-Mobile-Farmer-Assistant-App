@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-import '../models/weather.dart';
 import '../models/market.dart';
 import '../models/disease.dart';
 import '../models/chat.dart';
@@ -7,41 +5,41 @@ import 'package:flutter/material.dart';
 
 class MockData {
   // Weather Data
-  static List<WeatherData> getWeatherForecast() {
-    final now = DateTime.now();
-    return [
-      WeatherData(
-        condition: 'Sunny',
-        temperature: 28.5,
-        humidity: 65,
-        precipitation: 0,
-        windSpeed: 10,
-        date: 'Today',
-        icon: '☀️',
-        description: 'Perfect day for farming activities',
-      ),
-      WeatherData(
-        condition: 'Partly Cloudy',
-        temperature: 27.0,
-        humidity: 70,
-        precipitation: 10,
-        windSpeed: 15,
-        date: 'Tomorrow',
-        icon: '⛅',
-        description: 'Light clouds, good for planting',
-      ),
-      WeatherData(
-        condition: 'Rainy',
-        temperature: 24.5,
-        humidity: 85,
-        precipitation: 80,
-        windSpeed: 20,
-        date: DateFormat('EEEE').format(now.add(const Duration(days: 2))),
-        icon: '🌧️',
-        description: 'Heavy rainfall expected',
-      ),
-    ];
-  }
+  // static List<WeatherData> getWeatherForecast() {
+  //   final now = DateTime.now();
+  //   return [
+  //     WeatherData(
+  //       condition: 'Sunny',
+  //       temperature: 28.5,
+  //       humidity: 65,
+  //       precipitation: 0,
+  //       windSpeed: 10,
+  //       date: 'Today',
+  //       icon: '☀️',
+  //       description: 'Perfect day for farming activities',
+  //     ),
+  //     WeatherData(
+  //       condition: 'Partly Cloudy',
+  //       temperature: 27.0,
+  //       humidity: 70,
+  //       precipitation: 10,
+  //       windSpeed: 15,
+  //       date: 'Tomorrow',
+  //       icon: '⛅',
+  //       description: 'Light clouds, good for planting',
+  //     ),
+  //     WeatherData(
+  //       condition: 'Rainy',
+  //       temperature: 24.5,
+  //       humidity: 85,
+  //       precipitation: 80,
+  //       windSpeed: 20,
+  //       date: DateFormat('EEEE').format(now.add(const Duration(days: 2))),
+  //       icon: '🌧️',
+  //       description: 'Heavy rainfall expected',
+  //     ),
+  //   ];
+  // }
 
   // Market Data
   static List<MarketPrice> getMarketPrices() {

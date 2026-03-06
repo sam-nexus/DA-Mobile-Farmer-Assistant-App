@@ -232,45 +232,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 20),
 
             // Statistics Cards in Row
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context: context,
-                      value: '24',
-                      label: languageProvider.getLocalizedString('detections'),
-                      icon: Icons.camera_alt,
-                      color: Colors.blue,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context: context,
-                      value: '156',
-                      label: languageProvider.getLocalizedString('questions'),
-                      icon: Icons.chat,
-                      color: Colors.green,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context: context,
-                      value: '89%',
-                      label: languageProvider.getLocalizedString('accuracy'),
-                      icon: Icons.verified,
-                      color: Colors.orange,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
+           
             // Profile Information Card
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -338,12 +300,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const Divider(height: 30),
                     
-                    // Favorite Crops
-                    _buildCropsSection(
-                      crops: user?.favoriteCrops ?? [],
-                      theme: theme,
-                      languageProvider: languageProvider,
-                    ),
                   ],
                 ),
               ),
@@ -351,113 +307,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             const SizedBox(height: 24),
 
-            // Settings Section
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: isDarkMode ? Colors.grey[900] : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 15,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.notifications_outlined, color: Colors.blue),
-                    ),
-                    title: Text(
-                      languageProvider.getLocalizedString('notifications'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    trailing: Switch(
-                      value: true,
-                      onChanged: (value) {},
-                      activeThumbColor: theme.primaryColor,
-                    ),
-                  ),
-                  Divider(height: 1, indent: 72, color: Colors.grey.withOpacity(0.1)),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.green.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.security_outlined, color: Colors.green),
-                    ),
-                    title: Text(
-                      languageProvider.getLocalizedString('privacy_security'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    trailing: Icon(Icons.chevron_right, color: Colors.grey),
-                    onTap: () {},
-                  ),
-                  Divider(height: 1, indent: 72, color: Colors.grey.withOpacity(0.1)),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.help_outline_outlined, color: Colors.orange),
-                    ),
-                    title: Text(
-                      languageProvider.getLocalizedString('help_support'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    trailing: Icon(Icons.chevron_right, color: Colors.grey),
-                    onTap: () {},
-                  ),
-                  Divider(height: 1, indent: 72, color: Colors.grey.withOpacity(0.1)),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.purple.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.info_outline, color: Colors.purple),
-                    ),
-                    title: Text(
-                      languageProvider.getLocalizedString('about_app'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    trailing: Icon(Icons.chevron_right, color: Colors.grey),
-                    onTap: () {},
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
 
             // Logout Button
             Container(
