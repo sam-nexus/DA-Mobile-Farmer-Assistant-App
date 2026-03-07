@@ -8,14 +8,15 @@ class AiAdviceService {
   static const String _adviceCachePrefix = 'ai_advice_';
   static const Duration cacheValidity = Duration(hours: 6);
 
-  /// Generate farming advice using Gemini API
-  Future<String> generateAdvice(Weather current, List<Weather> forecast) async {
-    final prompt = _buildPrompt(current, forecast);
+  /// Generate farming advice using Gemini API in the specified language.
+  /// [language] should be one of: 'en', 'am', 'om'.
+  Future<String> generateAdvice(Weather current, List<Weather> forecast, String language) async {
+    final prompt = _buildPrompt(current, forecast, language);
 
     try {
       final response = await http.post(
         Uri.parse(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${EnvConfig.geminiApiKey}'),
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${EnvConfig.geminiApiKey}'),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
           'contents': [
@@ -36,16 +37,28 @@ class AiAdviceService {
         throw Exception('Failed to generate advice: ${response.statusCode}');
       }
     } catch (e) {
-      // Fallback to static advice if API fails
-      return _fallbackAdvice(current);
+      // Fallback to static English advice if API fails
+      return getFallbackAdvice(current); // still English, but you can later extend
     }
   }
 
-  String _buildPrompt(Weather current, List<Weather> forecast) {
-    // Summarise next 3 days for context
+  String _buildPrompt(Weather current, List<Weather> forecast, String language) {
     String forecastSummary = forecast.take(3).map((w) {
       return '${w.condition}, ${w.temperature}°C, humidity ${w.humidity}%';
     }).join('; ');
+
+    // Map language code to full name for the prompt
+    String languageName;
+    switch (language) {
+      case 'am':
+        languageName = 'Amharic';
+        break;
+      case 'om':
+        languageName = 'Afan Oromo';
+        break;
+      default:
+        languageName = 'English';
+    }
 
     return '''
 You are a farming assistant. Based on the weather data below, give concise, actionable advice for farmers. Focus on irrigation, crop protection, planting, and harvesting if relevant.
@@ -60,11 +73,14 @@ Current weather:
 
 Next 3 days forecast: $forecastSummary
 
+Important: Respond in $languageName. Use simple language suitable for farmers.
+
 Advice (2‑3 sentences):
 ''';
   }
 
-  String _fallbackAdvice(Weather current) {
+  /// Fallback advice in English (used when API fails).
+  String getFallbackAdvice(Weather current) {
     if (current.temperature > 35) {
       return 'High temperature alert! Ensure adequate irrigation and consider shading for sensitive crops.';
     } else if (current.condition.toLowerCase().contains('rain')) {
@@ -78,21 +94,22 @@ Advice (2‑3 sentences):
     }
   }
 
-  /// Cache advice with a key based on location (city name) and date
-  Future<void> cacheAdvice(String locationKey, String advice) async {
+  /// Cache advice with a key based on location (city name) and language.
+  Future<void> cacheAdvice(String locationKey, String language, String advice) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('$_adviceCachePrefix$locationKey', advice);
-    await prefs.setInt('$_adviceCachePrefix${locationKey}_timestamp',
-        DateTime.now().millisecondsSinceEpoch);
+    final cacheKey = '$_adviceCachePrefix${locationKey}_$language';
+    await prefs.setString(cacheKey, advice);
+    await prefs.setInt('${cacheKey}_timestamp', DateTime.now().millisecondsSinceEpoch);
   }
 
-  /// Retrieve cached advice if still valid
-  Future<String?> getCachedAdvice(String locationKey) async {
+  /// Retrieve cached advice if still valid.
+  Future<String?> getCachedAdvice(String locationKey, String language) async {
     final prefs = await SharedPreferences.getInstance();
-    final timestamp = prefs.getInt('$_adviceCachePrefix${locationKey}_timestamp');
+    final cacheKey = '$_adviceCachePrefix${locationKey}_$language';
+    final timestamp = prefs.getInt('${cacheKey}_timestamp');
     if (timestamp == null) return null;
     final age = DateTime.now().millisecondsSinceEpoch - timestamp;
     if (age > cacheValidity.inMilliseconds) return null; // expired
-    return prefs.getString('$_adviceCachePrefix$locationKey');
+    return prefs.getString(cacheKey);
   }
 }

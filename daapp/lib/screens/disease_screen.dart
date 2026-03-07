@@ -97,7 +97,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: screenWidth * 0.04,
-                    vertical: smallSpacing,
+                    vertical: 5,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
