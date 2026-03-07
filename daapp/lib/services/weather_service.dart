@@ -20,10 +20,7 @@ class WeatherService {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final weather = Weather.fromJson(data);
-        
-        // Cache the data
         await _cacheWeatherData(weather);
-        
         return weather;
       } else {
         throw Exception('Failed to load weather: ${response.statusCode}');
@@ -51,25 +48,41 @@ class WeatherService {
         List<Weather> forecast = (data['list'] as List)
             .map((item) => Weather.fromJson(item))
             .toList()
-            .take(7) // Take next 7 days
+            .take(7)
             .toList();
-        
-        // Cache forecast
         await _cacheForecastData(forecast);
-        
         return forecast;
       } else {
         throw Exception('Failed to load forecast: ${response.statusCode}');
       }
     } catch (e) {
-      // Try to return cached forecast on error
       try {
         return await _getCachedForecast();
       } catch (cacheError) {
-        return []; // Return empty list on error
+        return [];
       }
     }
   }
+
+  // --- New public methods to retrieve cached data ---
+
+  Future<Weather?> getLastCachedWeather() async {
+    try {
+      return await _getCachedWeather();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<List<Weather>?> getLastCachedForecast() async {
+    try {
+      return await _getCachedForecast();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // --- Private caching methods ---
 
   Future<void> _cacheWeatherData(Weather weather) async {
     final prefs = await SharedPreferences.getInstance();
