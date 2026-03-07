@@ -49,6 +49,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        // Add leading back button
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
+          onPressed: () => Navigator.pop(context),
+          tooltip: languageProvider.getLocalizedString('back'),
+        ),
         title: Text(languageProvider.getLocalizedString('profile')),
         centerTitle: true,
         elevation: 0,
@@ -231,8 +237,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             
             const SizedBox(height: 20),
 
-            // Statistics Cards in Row
-           
             // Profile Information Card
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -299,14 +303,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       theme: theme,
                     ),
                     const Divider(height: 30),
-                    
                   ],
                 ),
               ),
             ),
 
             const SizedBox(height: 24),
-
 
             // Logout Button
             Container(
@@ -633,7 +635,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
-                          initialValue: _selectedLanguage,
+                          value: _selectedLanguage,
                           decoration: InputDecoration(
                             labelText: languageProvider.getLocalizedString('preferred_language'),
                             prefixIcon: Icon(Icons.language_outlined, color: theme.primaryColor),

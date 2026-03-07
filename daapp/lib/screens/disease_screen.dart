@@ -6,7 +6,7 @@ import 'dart:io'; // Added for File
 import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
-import 'package:farmer_assistant/providers/auth_provider.dart';
+//import 'package:farmer_assistant/providers/auth_provider.dart';
 
 class DiseaseDetectionScreen extends StatefulWidget {
   const DiseaseDetectionScreen({super.key});
@@ -25,7 +25,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   @override
   Widget build(BuildContext context) {
     final languageProvider = Provider.of<LanguageProvider>(context);
-    final authProvider = Provider.of<AuthProvider>(context);
+    //final authProvider = Provider.of<AuthProvider>(context);
     final userLanguage = languageProvider.currentLanguage;
     
     final theme = Theme.of(context);
