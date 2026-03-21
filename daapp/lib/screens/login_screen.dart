@@ -4,7 +4,7 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../screens/main_app_screen.dart';
 import '../screens/register_screen.dart';
-import '../screens/forgot_password_screen.dart'; // This import is already there
+import '../screens/forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,10 +23,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // Clear any previous error messages
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      authProvider.clearError();
+      Provider.of<AuthProvider>(context, listen: false).clearError();
     });
   }
 
@@ -38,59 +36,42 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin(BuildContext context) async {
-    if (_formKey.currentState!.validate()) {
-      // Close keyboard
-      FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
 
-      setState(() {
-        _isLoading = true;
-      });
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
 
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final success = await authProvider.login(
+      _phoneController.text.trim(),
+      _passwordController.text.trim(),
+    );
 
-      try {
-        final success = await authProvider.login(
-          _phoneController.text.trim(),
-          _passwordController.text.trim(),
-        );
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
-        if (success && mounted) {
-          // Successful login - navigate to main app
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (context) => const MainAppScreen()),
-            (route) => false,
-          );
-        } else if (mounted) {
-          // Show error message if login failed
-          if (authProvider.errorMessage != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(authProvider.errorMessage!),
-                backgroundColor: Colors.red,
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Login error: $e'),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-        }
-      }
+    if (success) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainAppScreen()),
+        (route) => false,
+      );
+    } else {
+      _showSnackBar(context, authProvider.errorMessage ?? 'login_failed');
     }
+  }
+
+  void _showSnackBar(BuildContext context, String messageKey,
+      {Color backgroundColor = Colors.red}) {
+    if (!mounted) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(lang.getLocalizedString(messageKey)),
+        backgroundColor: backgroundColor,
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   @override
@@ -121,21 +102,20 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Container(
             padding: const EdgeInsets.all(25),
             constraints: BoxConstraints(
-              minHeight:
-                  MediaQuery.of(context).size.height -
+              minHeight: MediaQuery.of(context).size.height -
                   MediaQuery.of(context).padding.top,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Logo/Header Section
+                // Logo/Header
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ClipOval(
                       child: Image.asset(
-                        'images/appicon.png', // Removed leading slash
+                        'images/appicon.png',
                         width: 120,
                         height: 120,
                         fit: BoxFit.cover,
@@ -145,13 +125,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             height: 120,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: theme.primaryColor.withOpacity(0.1),
+                              color: theme.primaryColor.withValues(alpha: 0.1),
                             ),
                           );
                         },
                       ),
                     ),
-
                     const SizedBox(height: 10),
                     Text(
                       languageProvider.getLocalizedString('welcome_back'),
@@ -166,18 +145,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       languageProvider.getLocalizedString('sign_in_to_access'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                        color: isDarkMode
+                            ? Colors.grey[400]?.withValues(alpha: 1.0)
+                            : Colors.grey[600]?.withValues(alpha: 1.0),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 35),
 
-                // Login Form
-                Container(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Form(
-                    key: _formKey,
+                // Form
+                Form(
+                  key: _formKey,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 400),
                     child: Column(
                       children: [
                         // Phone Field
@@ -192,17 +173,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             filled: true,
                             fillColor: isDarkMode
-                                ? Colors.grey[800]
-                                : Colors.grey[50],
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                           ),
                           keyboardType: TextInputType.phone,
                           validator: (value) {
                             if (value == null || value.isEmpty) {
                               return languageProvider.getLocalizedString('phone_required');
                             }
-                            if (!RegExp(
-                              r'^[0-9]{10}$',
-                            ).hasMatch(value.trim())) {
+                            if (!RegExp(r'^[0-9]{10}$').hasMatch(value.trim())) {
                               return languageProvider.getLocalizedString('phone_invalid');
                             }
                             return null;
@@ -237,8 +216,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             filled: true,
                             fillColor: isDarkMode
-                                ? Colors.grey[800]
-                                : Colors.grey[50],
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
@@ -252,7 +231,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Forgot Password
+                        // Forgot Password link
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
@@ -275,40 +254,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 24),
 
-                        // Error Message (if any)
+                        // Error message
                         if (authProvider.errorMessage != null)
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.red.withOpacity(0.1),
+                              color: Colors.red.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: Colors.red.withOpacity(0.3),
-                              ),
+                                  color: Colors.red.withValues(alpha: 0.3)),
                             ),
                             child: Row(
                               children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  color: Colors.red,
-                                  size: 20,
-                                ),
+                                const Icon(Icons.error_outline, color: Colors.red, size: 20),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     authProvider.errorMessage!,
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontSize: 14,
-                                    ),
+                                    style: const TextStyle(color: Colors.red, fontSize: 14),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        if (authProvider.errorMessage != null)
-                          const SizedBox(height: 16),
+                        if (authProvider.errorMessage != null) const SizedBox(height: 16),
 
                         // Login Button
                         SizedBox(
@@ -328,18 +298,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      SizedBox(
+                                      const SizedBox(
                                         width: 20,
                                         height: 20,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(Colors.white),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
                                       Text(
                                         languageProvider.getLocalizedString('logging_in'),
-                                        style: TextStyle(
+                                        style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -348,7 +319,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   )
                                 : Text(
                                     languageProvider.getLocalizedString('login'),
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -357,103 +328,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 32),
 
-                        // Divider
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Divider(
-                                color: isDarkMode
-                                    ? Colors.grey[700]
-                                    : Colors.grey[300],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Text(
-                                languageProvider.getLocalizedString('or_continue_with'),
-                                style: TextStyle(
-                                  color: isDarkMode
-                                      ? Colors.grey[400]
-                                      : Colors.grey[600],
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Divider(
-                                color: isDarkMode
-                                    ? Colors.grey[700]
-                                    : Colors.grey[300],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Social Login
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                // Handle SMS login
-                              },
-                              icon: Icon(
-                                Icons.phone,
-                                size: 16,
-                                color: theme.primaryColor,
-                              ),
-                              label: Text(
-                                languageProvider.getLocalizedString('sms'),
-                                style: TextStyle(color: theme.primaryColor),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                side: BorderSide(
-                                  color: theme.primaryColor.withOpacity(0.5),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                // Handle biometric login
-                              },
-                              icon: Icon(
-                                Icons.fingerprint,
-                                size: 16,
-                                color: theme.primaryColor,
-                              ),
-                              label: Text(
-                                languageProvider.getLocalizedString('biometric'),
-                                style: TextStyle(color: theme.primaryColor),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                side: BorderSide(
-                                  color: theme.primaryColor.withOpacity(0.5),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Sign Up Link
+                        // Sign up link
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -461,8 +336,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               languageProvider.getLocalizedString('no_account'),
                               style: TextStyle(
                                 color: isDarkMode
-                                    ? Colors.grey[400]
-                                    : Colors.grey[600],
+                                    ? Colors.grey[400]?.withValues(alpha: 1.0)
+                                    : Colors.grey[600]?.withValues(alpha: 1.0),
                               ),
                             ),
                             const SizedBox(width: 4),

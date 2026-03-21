@@ -22,21 +22,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final user = Provider.of<AuthProvider>(context, listen: false).currentUser;
-    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
-    
+    _loadUserData();
+  }
+Future<void> _loadUserData() async {
+  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+  final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+
+  if (authProvider.isLoggedIn) {
+    await authProvider.fetchProfile();
+  }
+
+  if (!mounted) return; // ✅ important
+
+  final user = authProvider.currentUser;
+  setState(() {
     _nameController = TextEditingController(text: user?.name ?? '');
     _phoneController = TextEditingController(text: user?.phone ?? '');
     _emailController = TextEditingController(text: user?.email ?? '');
     _regionController = TextEditingController(text: user?.region ?? '');
-    
-    // Get language from user or default to current app language
+
     if (user?.language != null) {
       _selectedLanguage = user!.language;
     } else {
       _selectedLanguage = languageProvider.getCurrentLanguageName();
     }
-  }
+  });
+}
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +60,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        // Add leading back button
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
           onPressed: () => Navigator.pop(context),
@@ -614,6 +624,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             if (value == null || value.isEmpty) {
                               return languageProvider.getLocalizedString('phone_required');
                             }
+                            // Optionally validate phone format
                             return null;
                           },
                         ),
@@ -694,17 +705,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             if (_formKey.currentState!.validate()) {
+                              final authProvider = Provider.of<AuthProvider>(context, listen: false);
                               final updatedUser = user!.copyWith(
                                 name: _nameController.text,
                                 phone: _phoneController.text,
                                 email: _emailController.text,
                                 language: _selectedLanguage,
                               );
-                              Provider.of<AuthProvider>(context, listen: false)
-                                  .updateProfile(updatedUser);
-                              Navigator.pop(context);
+                              final success = await authProvider.updateProfile(updatedUser);
+                              if (success && mounted) {
+                                Navigator.pop(context);
+                                // Optionally show success message
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(languageProvider.getLocalizedString('profile_updated')),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              } else if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(authProvider.errorMessage ?? 'Update failed'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
                             }
                           },
                           style: ElevatedButton.styleFrom(
@@ -728,100 +755,103 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showLogoutConfirmation(BuildContext context, LanguageProvider languageProvider) {
-    final theme = Theme.of(context);
-    
-    showDialog(
-      context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.logout_outlined,
-                  color: Colors.red,
-                  size: 30,
-                ),
+void _showLogoutConfirmation(BuildContext context, LanguageProvider languageProvider) {
+  final theme = Theme.of(context);
+  
+  showDialog(
+    context: context,
+    builder: (context) => Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                shape: BoxShape.circle,
               ),
-              const SizedBox(height: 20),
-              Text(
-                languageProvider.getLocalizedString('logout'),
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
+              child: Icon(
+                Icons.logout_outlined,
+                color: Colors.red,
+                size: 30,
               ),
-              const SizedBox(height: 12),
-              Text(
-                languageProvider.getLocalizedString('logout_confirmation'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: theme.colorScheme.onSurface.withOpacity(0.6),
-                ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              languageProvider.getLocalizedString('logout'),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
               ),
-              const SizedBox(height: 30),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              languageProvider.getLocalizedString('logout_confirmation'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: theme.colorScheme.onSurface.withOpacity(0.6),
+              ),
+            ),
+            const SizedBox(height: 30),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(languageProvider.getLocalizedString('cancel')),
                     ),
+                    child: Text(languageProvider.getLocalizedString('cancel')),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        Navigator.pop(context);
-                        await Provider.of<AuthProvider>(context, listen: false).logout();
-                        
-                        // Navigate to login screen and remove all previous routes
-                        Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const LoginScreen(),
-                          ),
-                          (route) => false,
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      Navigator.pop(context); // close dialog
+                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                      await authProvider.logout();
+                      
+                      // ✅ Check if the widget is still mounted before using Navigator
+                      if (!mounted) return;
+                      
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const LoginScreen(),
                         ),
+                        (route) => false,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(languageProvider.getLocalizedString('logout')),
                     ),
+                    child: Text(languageProvider.getLocalizedString('logout')),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   @override
   void dispose() {

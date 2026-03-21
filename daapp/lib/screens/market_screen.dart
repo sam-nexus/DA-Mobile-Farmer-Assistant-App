@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/models/market.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:farmer_assistant/services/market_service.dart'; // new import
 
 class MarketScreen extends StatefulWidget {
   const MarketScreen({super.key});
@@ -13,6 +13,8 @@ class MarketScreen extends StatefulWidget {
 }
 
 class _MarketScreenState extends State<MarketScreen> {
+  final MarketService _marketService = MarketService(); // new service
+
   List<MarketPrice> _marketPrices = [];
   String _selectedMarket = 'all_markets';
   String _sortBy = 'price_high_to_low';
@@ -74,145 +76,31 @@ class _MarketScreenState extends State<MarketScreen> {
     _loadMarketData();
   }
 
+  // NEW: Load data from real API
   void _loadMarketData() {
     setState(() => _isLoading = true);
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    _marketService.fetchMarketPrices().then((prices) {
       if (!mounted) return;
-      
-      try {
-        final mockData = MockData.getMarketPrices();
-        final additionalData = _getAdditionalMarketPrices();
-        
-        final List<MarketPrice> combinedData = [];
-        
-        if (mockData.isNotEmpty) {
-          combinedData.addAll(mockData);
-        }
-        
-        if (additionalData.isNotEmpty) {
-          combinedData.addAll(additionalData);
-        }
-        
-        setState(() {
-          _marketPrices = combinedData;
-          _isLoading = false;
-        });
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            _marketPrices = _getAdditionalMarketPrices();
-            _isLoading = false;
-          });
-        }
-      }
+      setState(() {
+        _marketPrices = prices;
+        _isLoading = false;
+      });
+    }).catchError((error) {
+      if (!mounted) return;
+      setState(() {
+        _marketPrices = []; // empty list on error
+        _isLoading = false;
+      });
+      // Optionally show a snackbar
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load market data: $error')),
+      );
     });
   }
 
-  List<MarketPrice> _getAdditionalMarketPrices() {
-    final now = DateTime.now();
-    return [
-      MarketPrice(
-        crop: 'Maize',
-        market: 'Addis Mercato',
-        price: 25.5,
-        unit: 'ETB/kg',
-        trend: '↑ 2.5%',
-        changePercentage: 2.5,
-        updateTime: now.subtract(const Duration(hours: 1)),
-      ),
-      MarketPrice(
-        crop: 'Wheat',
-        market: 'Shashemene Market',
-        price: 32.0,
-        unit: 'ETB/kg',
-        trend: '↓ 1.2%',
-        changePercentage: -1.2,
-        updateTime: now.subtract(const Duration(hours: 2)),
-      ),
-      MarketPrice(
-        crop: 'Teff',
-        market: 'Bahir Dar Market',
-        price: 85.0,
-        unit: 'ETB/kg',
-        trend: '↑ 5.0%',
-        changePercentage: 5.0,
-        updateTime: now.subtract(const Duration(hours: 3)),
-      ),
-      MarketPrice(
-        crop: 'Barley',
-        market: 'Addis Mercato',
-        price: 18.5,
-        unit: 'ETB/kg',
-        trend: '↑ 3.0%',
-        changePercentage: 3.0,
-        updateTime: now.subtract(const Duration(hours: 4)),
-      ),
-      MarketPrice(
-        crop: 'Sorghum',
-        market: 'Shashemene Market',
-        price: 22.0,
-        unit: 'ETB/kg',
-        trend: '↓ 0.5%',
-        changePercentage: -0.5,
-        updateTime: now.subtract(const Duration(hours: 5)),
-      ),
-      MarketPrice(
-        crop: 'Chickpea',
-        market: 'Bahir Dar Market',
-        price: 45.0,
-        unit: 'ETB/kg',
-        trend: '↑ 4.2%',
-        changePercentage: 4.2,
-        updateTime: now.subtract(const Duration(hours: 6)),
-      ),
-      MarketPrice(
-        crop: 'Lentil',
-        market: 'Addis Mercato',
-        price: 55.0,
-        unit: 'ETB/kg',
-        trend: '↑ 6.0%',
-        changePercentage: 6.0,
-        updateTime: now.subtract(const Duration(hours: 7)),
-      ),
-      MarketPrice(
-        crop: 'Coffee',
-        market: 'Yirgacheffe Market',
-        price: 285.5,
-        unit: 'ETB/kg',
-        trend: '↑ 8.2%',
-        changePercentage: 8.2,
-        updateTime: now.subtract(const Duration(hours: 1)),
-      ),
-      MarketPrice(
-        crop: 'Sesame',
-        market: 'Humera Market',
-        price: 95.0,
-        unit: 'ETB/kg',
-        trend: '↑ 12.5%',
-        changePercentage: 12.5,
-        updateTime: now.subtract(const Duration(hours: 2)),
-      ),
-      MarketPrice(
-        crop: 'Millet',
-        market: 'Gonder Market',
-        price: 22.0,
-        unit: 'ETB/kg',
-        trend: '↓ 1.2%',
-        changePercentage: -1.2,
-        updateTime: now.subtract(const Duration(hours: 3)),
-      ),
-      MarketPrice(
-        crop: 'Rice',
-        market: 'Addis Mercato',
-        price: 38.0,
-        unit: 'ETB/kg',
-        trend: '↑ 2.8%',
-        changePercentage: 2.8,
-        updateTime: now.subtract(const Duration(hours: 4)),
-      ),
-    ];
-  }
+  // All the following methods remain UNCHANGED from the original file
+  // (they are identical to your original code, only _loadMarketData is replaced)
 
   Widget _buildCropImage(String cropName, {double size = 40}) {
     final imageUrl = _cropImages[cropName] ?? 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=400&h=400&fit=crop';
@@ -370,49 +258,41 @@ class _MarketScreenState extends State<MarketScreen> {
       );
     }
 
-    List<MarketPrice> filtered = [];
-    try {
-      filtered = _marketPrices.where((p) {
-        final englishCropName = p.crop ?? '';
-        final englishMarketName = p.market ?? '';
-        final searchTerm = _searchController.text.toLowerCase();
-        
-        final matchesSearch = searchTerm.isEmpty ||
-            englishCropName.toLowerCase().contains(searchTerm) ||
-            englishMarketName.toLowerCase().contains(searchTerm);
+    // Filter and sort using real data (no mock fallback)
+    List<MarketPrice> filtered = _marketPrices.where((p) {
+      final englishCropName = p.crop ?? '';
+      final englishMarketName = p.market ?? '';
+      final searchTerm = _searchController.text.toLowerCase();
+      
+      final matchesSearch = searchTerm.isEmpty ||
+          englishCropName.toLowerCase().contains(searchTerm) ||
+          englishMarketName.toLowerCase().contains(searchTerm);
 
-        final matchesMarket = _selectedMarket == 'all_markets' || 
-            _getLocalizedMarketName(p.market ?? '', languageProvider) == 
-            languageProvider.getLocalizedString(_selectedMarket);
-        
-        return matchesSearch && matchesMarket;
-      }).toList();
+      final matchesMarket = _selectedMarket == 'all_markets' || 
+          _getLocalizedMarketName(p.market ?? '', languageProvider) == 
+          languageProvider.getLocalizedString(_selectedMarket);
+      
+      return matchesSearch && matchesMarket;
+    }).toList();
 
-      filtered.sort((a, b) {
-        switch (_sortBy) {
-          case 'price_low_to_high':
-            return (a.price ?? 0).compareTo(b.price ?? 0);
-          case 'name_a_to_z':
-            return (a.crop ?? '').compareTo(b.crop ?? '');
-          case 'name_z_to_a':
-            return (b.crop ?? '').compareTo(a.crop ?? '');
-          case 'recently_updated':
-            return (b.updateTime ?? DateTime.now()).compareTo(a.updateTime ?? DateTime.now());
-          default: // 'price_high_to_low'
-            return (b.price ?? 0).compareTo(a.price ?? 0);
-        }
-      });
-    } catch (e) {
-      filtered = _getAdditionalMarketPrices();
-    }
+    filtered.sort((a, b) {
+      switch (_sortBy) {
+        case 'price_low_to_high':
+          return (a.price ?? 0).compareTo(b.price ?? 0);
+        case 'name_a_to_z':
+          return (a.crop ?? '').compareTo(b.crop ?? '');
+        case 'name_z_to_a':
+          return (b.crop ?? '').compareTo(a.crop ?? '');
+        case 'recently_updated':
+          return (b.updateTime ?? DateTime.now()).compareTo(a.updateTime ?? DateTime.now());
+        default: // 'price_high_to_low'
+          return (b.price ?? 0).compareTo(a.price ?? 0);
+      }
+    });
 
-    List<MarketPrice> trending = [];
-    try {
-      trending = List.from(_marketPrices)
-        ..sort((a, b) => (b.changePercentage ?? 0).compareTo(a.changePercentage ?? 0));
-    } catch (e) {
-      trending = _getAdditionalMarketPrices();
-    }
+    // Trending list: top 5 by change percentage
+    List<MarketPrice> trending = List.from(_marketPrices)
+      ..sort((a, b) => (b.changePercentage ?? 0).compareTo(a.changePercentage ?? 0));
 
     return Scaffold(
       backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,

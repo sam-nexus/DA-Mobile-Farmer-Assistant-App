@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:farmer_assistant/providers/auth_provider.dart';
-import 'package:farmer_assistant/providers/language_provider.dart';
-import 'package:farmer_assistant/models/user.dart';
+import '../providers/auth_provider.dart';
+import '../providers/language_provider.dart';
 import '../utils/constants.dart';
 import 'main_app_screen.dart';
 import 'login_screen.dart';
@@ -21,18 +20,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  
+
   String _selectedRegion = AppConstants.regions[0];
   String _selectedLanguage = 'English';
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
-  bool _agreeToTerms = false;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    // Initialize selected language based on current app language
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
       setState(() {
@@ -52,91 +49,45 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleRegister(BuildContext context) async {
-    if (_formKey.currentState!.validate()) {
-      if (!_agreeToTerms) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              Provider.of<LanguageProvider>(context, listen: false)
-                  .getLocalizedString('agree_terms'),
-            ),
-            backgroundColor: Colors.orange,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-        return;
-      }
+    if (!_formKey.currentState!.validate()) return;
 
-      // Close keyboard
-      FocusScope.of(context).unfocus();
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
 
-      setState(() {
-        _isLoading = true;
-      });
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final success = await authProvider.register(
+      name: _nameController.text.trim(),
+      phone: _phoneController.text.trim(),
+      email: _emailController.text.trim().isNotEmpty ? _emailController.text.trim() : null,
+      password: _passwordController.text.trim(),
+    );
 
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
-      try {
-        final user = User(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: _nameController.text.trim(),
-          phone: _phoneController.text.trim(),
-          email: _emailController.text.trim().isNotEmpty ? _emailController.text.trim() : null,
-          region: _selectedRegion,
-          language: _selectedLanguage,
-          profileImage: 'https://i.pravatar.cc/300',
-          registrationDate: DateTime.now(),
-        );
-        
-        final success = await authProvider.register(user, _passwordController.text.trim());
-
-        if (success && mounted) {
-          // Successful registration - show success message
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(languageProvider.getLocalizedString('registration_success')),
-              backgroundColor: Colors.green,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-          
-          // Navigate to main app
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (context) => const MainAppScreen()),
-            (route) => false,
-          );
-        } else if (mounted) {
-          // Show error message if registration failed
-          if (authProvider.errorMessage != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(authProvider.errorMessage!),
-                backgroundColor: Colors.red,
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${languageProvider.getLocalizedString('registration_error')}: $e'),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-        }
-      }
+    if (success) {
+      _showSnackBar(context, 'registration_success', backgroundColor: Colors.green);
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainAppScreen()),
+        (route) => false,
+      );
+    } else {
+      _showSnackBar(context, authProvider.errorMessage ?? 'registration_failed');
     }
+  }
+
+  void _showSnackBar(BuildContext context, String messageKey,
+      {Color backgroundColor = Colors.red}) {
+    if (!mounted) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(lang.getLocalizedString(messageKey)),
+        backgroundColor: backgroundColor,
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   double _getResponsiveFontSize(BuildContext context) {
@@ -175,7 +126,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final languageProvider = Provider.of<LanguageProvider>(context);
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
-    
+
     final responsiveFontSize = _getResponsiveFontSize(context);
     final responsivePadding = _getResponsivePadding(context);
     final cardMaxWidth = _getCardMaxWidth(context);
@@ -210,7 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Logo/Header Section
+                // Logo/Header
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -226,7 +177,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             height: MediaQuery.of(context).size.width * 0.25,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: theme.primaryColor.withOpacity(0.1),
+                              color: theme.primaryColor.withValues(alpha: 0.1),
                             ),
                             child: Icon(
                               Icons.agriculture,
@@ -252,7 +203,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       languageProvider.getLocalizedString('create_account_description'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                        color: isDarkMode
+                            ? Colors.grey[400]?.withValues(alpha: 1.0)
+                            : Colors.grey[600]?.withValues(alpha: 1.0),
                         fontSize: responsiveFontSize,
                       ),
                     ),
@@ -260,7 +213,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 SizedBox(height: responsivePadding * 1.5),
 
-                // Registration Form
+                // Form
                 Container(
                   constraints: BoxConstraints(maxWidth: cardMaxWidth),
                   child: Form(
@@ -278,8 +231,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             filled: true,
-                            fillColor:
-                                isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            fillColor: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: formFieldHeight / 4,
@@ -289,9 +243,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           validator: (value) {
                             if (value == null || value.isEmpty) {
                               return languageProvider.getLocalizedString('name_required');
-                            }
-                            if (value.trim().length < 2) {
-                              return languageProvider.getLocalizedString('name_invalid');
                             }
                             return null;
                           },
@@ -310,8 +261,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             filled: true,
-                            fillColor:
-                                isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            fillColor: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: formFieldHeight / 4,
@@ -331,7 +283,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         SizedBox(height: responsivePadding),
 
-                        // Email Field
+                        // Email (optional)
                         TextFormField(
                           controller: _emailController,
                           decoration: InputDecoration(
@@ -342,8 +294,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             filled: true,
-                            fillColor:
-                                isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            fillColor: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: formFieldHeight / 4,
@@ -359,37 +312,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           height: formFieldHeight,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
-                            color: isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            color: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             border: Border.all(
-                              color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade300,
+                              color: isDarkMode
+                                  ? Colors.grey.shade700.withValues(alpha: 1.0)
+                                  : Colors.grey.shade300.withValues(alpha: 1.0),
                             ),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: DropdownButtonFormField<String>(
                               initialValue: _selectedRegion,
-                              decoration: InputDecoration(
-                                labelText: languageProvider.getLocalizedString('region'),
-                                prefixIcon: const Icon(Icons.location_on),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => _selectedRegion = value);
+                                }
+                              },
+                              decoration: const InputDecoration(
+                                labelText: 'Region',
+                                prefixIcon: Icon(Icons.location_on),
                                 border: InputBorder.none,
-                                filled: false,
                               ),
                               items: AppConstants.regions.map((region) {
                                 return DropdownMenuItem<String>(
                                   value: region,
-                                  child: Text(
-                                    region,
-                                    style: TextStyle(fontSize: responsiveFontSize),
-                                  ),
+                                  child: Text(region,
+                                      style: TextStyle(fontSize: responsiveFontSize)),
                                 );
                               }).toList(),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _selectedRegion = value;
-                                  });
-                                }
-                              },
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
                                   return languageProvider.getLocalizedString('region_required');
@@ -400,11 +352,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 fontSize: responsiveFontSize,
                                 color: theme.colorScheme.onSurface,
                               ),
-                              dropdownColor: isDarkMode ? Colors.grey[900] : Colors.white,
-                              icon: Icon(
-                                Icons.arrow_drop_down,
-                                color: theme.primaryColor,
-                              ),
+                              dropdownColor: isDarkMode
+                                  ? Colors.grey[900]?.withValues(alpha: 1.0)
+                                  : Colors.white,
+                              icon: Icon(Icons.arrow_drop_down, color: theme.primaryColor),
                               isExpanded: true,
                             ),
                           ),
@@ -416,60 +367,51 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           height: formFieldHeight,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
-                            color: isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            color: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             border: Border.all(
-                              color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade300,
+                              color: isDarkMode
+                                  ? Colors.grey.shade700.withValues(alpha: 1.0)
+                                  : Colors.grey.shade300.withValues(alpha: 1.0),
                             ),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: DropdownButtonFormField<String>(
                               initialValue: _selectedLanguage,
-                              decoration: InputDecoration(
-                                labelText: languageProvider.getLocalizedString('preferred_language'),
-                                prefixIcon: const Icon(Icons.language),
-                                border: InputBorder.none,
-                                filled: false,
-                              ),
-                              items: [
-                                DropdownMenuItem<String>(
-                                  value: 'English',
-                                  child: Text(
-                                    languageProvider.getLocalizedString('english'),
-                                    style: TextStyle(fontSize: responsiveFontSize),
-                                  ),
-                                ),
-                                DropdownMenuItem<String>(
-                                  value: 'አማርኛ',
-                                  child: Text(
-                                    languageProvider.getLocalizedString('amharic'),
-                                    style: TextStyle(fontSize: responsiveFontSize),
-                                  ),
-                                ),
-                                DropdownMenuItem<String>(
-                                  value: 'Afaan Oromoo',
-                                  child: Text(
-                                    languageProvider.getLocalizedString('afanOromo'),
-                                    style: TextStyle(fontSize: responsiveFontSize),
-                                  ),
-                                ),
-                              ],
                               onChanged: (value) {
                                 if (value != null) {
-                                  setState(() {
-                                    _selectedLanguage = value;
-                                  });
+                                  setState(() => _selectedLanguage = value);
                                 }
                               },
+                              decoration: const InputDecoration(
+                                labelText: 'Preferred Language',
+                                prefixIcon: Icon(Icons.language),
+                                border: InputBorder.none,
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                    value: 'English',
+                                    child: Text(languageProvider.getLocalizedString('english'),
+                                        style: TextStyle(fontSize: responsiveFontSize))),
+                                DropdownMenuItem(
+                                    value: 'አማርኛ',
+                                    child: Text(languageProvider.getLocalizedString('amharic'),
+                                        style: TextStyle(fontSize: responsiveFontSize))),
+                                DropdownMenuItem(
+                                    value: 'Afaan Oromoo',
+                                    child: Text(languageProvider.getLocalizedString('afanOromo'),
+                                        style: TextStyle(fontSize: responsiveFontSize))),
+                              ],
                               style: TextStyle(
                                 fontSize: responsiveFontSize,
                                 color: theme.colorScheme.onSurface,
                               ),
-                              dropdownColor: isDarkMode ? Colors.grey[900] : Colors.white,
-                              icon: Icon(
-                                Icons.arrow_drop_down,
-                                color: theme.primaryColor,
-                              ),
+                              dropdownColor: isDarkMode
+                                  ? Colors.grey[900]?.withValues(alpha: 1.0)
+                                  : Colors.white,
+                              icon: Icon(Icons.arrow_drop_down, color: theme.primaryColor),
                               isExpanded: true,
                             ),
                           ),
@@ -488,8 +430,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 _obscurePassword
                                     ? Icons.visibility_off
                                     : Icons.visibility,
-                                color:
-                                    isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                                color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                               ),
                               onPressed: () {
                                 setState(() {
@@ -501,8 +442,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             filled: true,
-                            fillColor:
-                                isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            fillColor: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: formFieldHeight / 4,
@@ -514,10 +456,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             }
                             if (value.length < 6) {
                               return languageProvider.getLocalizedString('password_length');
-                            }
-                            if (!RegExp(r'^(?=.*[A-Za-z])(?=.*\d)')
-                                .hasMatch(value)) {
-                              return languageProvider.getLocalizedString('password_complexity');
                             }
                             return null;
                           },
@@ -537,8 +475,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 _obscureConfirmPassword
                                     ? Icons.visibility_off
                                     : Icons.visibility,
-                                color:
-                                    isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                                color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                               ),
                               onPressed: () {
                                 setState(() {
@@ -550,8 +487,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             filled: true,
-                            fillColor:
-                                isDarkMode ? Colors.grey[800] : Colors.grey[50],
+                            fillColor: isDarkMode
+                                ? Colors.grey[800]?.withValues(alpha: 1.0)
+                                : Colors.grey[50]?.withValues(alpha: 1.0),
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: formFieldHeight / 4,
@@ -570,110 +508,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         SizedBox(height: responsivePadding),
 
-                        // Terms and Conditions
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Transform.scale(
-                              scale: 0.9 + (responsiveFontSize / 40),
-                              child: Checkbox(
-                                value: _agreeToTerms,
-                                onChanged: (value) {
-                                  setState(() {
-                                    _agreeToTerms = value ?? false;
-                                  });
-                                },
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                activeColor: theme.primaryColor,
-                              ),
-                            ),
-                            SizedBox(width: 4, height: 16,),
-                            Expanded(
-                              child: GestureDetector(
-                                
-                                onTap: () {
-                                  // Show terms and conditions dialog
-                                  showDialog(
-                                    
-                                    context: context,
-                                    builder: (context) => AlertDialog(
-                                      title: Text(languageProvider.getLocalizedString('terms_and_conditions')),
-                                      content: SingleChildScrollView(
-                                        child: Text(
-                                          languageProvider.getLocalizedString('terms_content'),
-                                          style: TextStyle(fontSize: responsiveFontSize),
-                                        ),
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(context),
-                                          child: Text(languageProvider.getLocalizedString('agree')),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                                child: RichText(
-                                  text: TextSpan(
-                                    text: languageProvider.getLocalizedString('i_agree_to'),
-                                    style: TextStyle(
-                                      color: isDarkMode ? Colors.grey[300] : Colors.grey[700],
-                                      fontSize: responsiveFontSize * 0.9,
-                                    ),
-                                    children: [
-                                      TextSpan(
-                                        text: languageProvider.getLocalizedString('terms_and_conditions'),
-                                        style: TextStyle(
-                                          color: theme.primaryColor,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: responsiveFontSize * 0.9,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: ' ${languageProvider.getLocalizedString('and')} ',
-                                        style: TextStyle(
-                                          color: isDarkMode ? Colors.grey[300] : Colors.grey[700],
-                                          fontSize: responsiveFontSize * 0.9,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: languageProvider.getLocalizedString('privacy_policy'),
-                                        style: TextStyle(
-                                          color: theme.primaryColor,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: responsiveFontSize * 0.9,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: responsivePadding),
-
-                        // Error Message (if any)
+                        // Error message
                         if (authProvider.errorMessage != null)
                           Container(
                             width: double.infinity,
                             padding: EdgeInsets.all(responsivePadding * 0.75),
                             decoration: BoxDecoration(
-                              color: Colors.red.withOpacity(0.1),
+                              color: Colors.red.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: Colors.red.withOpacity(0.3),
-                              ),
+                                  color: Colors.red.withValues(alpha: 0.3)),
                             ),
                             child: Row(
                               children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  color: Colors.red,
-                                  size: responsiveFontSize + 2,
-                                ),
+                                Icon(Icons.error_outline,
+                                    color: Colors.red, size: responsiveFontSize + 2),
                                 SizedBox(width: responsivePadding / 2),
                                 Expanded(
                                   child: Text(
@@ -708,12 +557,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ? Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      SizedBox(
+                                      const SizedBox(
                                         width: 20,
                                         height: 20,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(Colors.white),
                                         ),
                                       ),
                                       SizedBox(width: responsivePadding / 2),
@@ -737,110 +587,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         SizedBox(height: responsivePadding * 1.5),
 
-                        // Divider
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Divider(
-                                color: isDarkMode
-                                    ? Colors.grey[700]
-                                    : Colors.grey[300],
-                              ),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: responsivePadding,
-                              ),
-                              child: Text(
-                                languageProvider.getLocalizedString('or_continue_with'),
-                                style: TextStyle(
-                                  color: isDarkMode
-                                      ? Colors.grey[400]
-                                      : Colors.grey[600],
-                                  fontSize: responsiveFontSize * 0.85,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Divider(
-                                color: isDarkMode
-                                    ? Colors.grey[700]
-                                    : Colors.grey[300],
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: responsivePadding),
-
-                        // Social Register Buttons
-                        Wrap(
-                          spacing: responsivePadding / 2,
-                          runSpacing: responsivePadding / 2,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                // Handle Google registration
-                              },
-                              icon: Icon(
-                                Icons.g_mobiledata,
-                                size: responsiveFontSize + 4,
-                                color: theme.primaryColor,
-                              ),
-                              label: Text(
-                                languageProvider.getLocalizedString('google'),
-                                style: TextStyle(
-                                  color: theme.primaryColor,
-                                  fontSize: responsiveFontSize,
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: responsivePadding,
-                                  vertical: responsivePadding * 0.75,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                side: BorderSide(
-                                  color: theme.primaryColor.withOpacity(0.5),
-                                ),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                // Handle SMS registration
-                              },
-                              icon: Icon(
-                                Icons.phone,
-                                size: responsiveFontSize + 4,
-                                color: theme.primaryColor,
-                              ),
-                              label: Text(
-                                languageProvider.getLocalizedString('sms'),
-                                style: TextStyle(
-                                  color: theme.primaryColor,
-                                  fontSize: responsiveFontSize,
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: responsivePadding,
-                                  vertical: responsivePadding * 0.75,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                side: BorderSide(
-                                  color: theme.primaryColor.withOpacity(0.5),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: responsivePadding * 1.5),
-
-                        // Login Link
+                        // Login link
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -848,8 +595,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               languageProvider.getLocalizedString('already_have_account'),
                               style: TextStyle(
                                 color: isDarkMode
-                                    ? Colors.grey[400]
-                                    : Colors.grey[600],
+                                    ? Colors.grey[400]?.withValues(alpha: 1.0)
+                                    : Colors.grey[600]?.withValues(alpha: 1.0),
                                 fontSize: responsiveFontSize,
                               ),
                             ),

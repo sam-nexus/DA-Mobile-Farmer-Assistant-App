@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:farmer_assistant/models/user.dart';
+import '../models/user.dart';
 
 class AuthProvider with ChangeNotifier {
   User? _currentUser;
@@ -8,13 +11,27 @@ class AuthProvider with ChangeNotifier {
   String? _errorMessage;
   bool _isInitialized = false;
 
+  // Authentication token
+  String? _token;
+
+  // For forgot password flow
+  String? _pendingPhone;
+  String? _resetToken;
+
   User? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get isInitialized => _isInitialized;
+  String? get token => _token;
 
-  // Initialize auth provider - loads saved user data
+  // Base URL from .env (no trailing slash)
+  final String _baseUrl =
+      dotenv.env['API_BASE_URL'] ?? 'https://daapp-admin.onrender.com';
+  // Full API base with /api appended
+  String get _apiUrl => '$_baseUrl/api';
+
+  // Initialize – load saved user and token
   Future<void> initialize() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -29,6 +46,7 @@ class AuthProvider with ChangeNotifier {
         final userLanguage = prefs.getString('userLanguage');
         final userImage = prefs.getString('userProfileImage');
         final registrationDate = prefs.getString('registrationDate');
+        final token = prefs.getString('authToken');
 
         if (userId != null && userName != null && userPhone != null) {
           _currentUser = User(
@@ -43,6 +61,7 @@ class AuthProvider with ChangeNotifier {
                 ? DateTime.parse(registrationDate)
                 : DateTime.now(),
           );
+          _token = token;
         }
       }
 
@@ -55,168 +74,378 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-
+  // ---------- LOGIN ----------
   Future<bool> login(String phone, String password) async {
     try {
       _isLoading = true;
       _errorMessage = null;
       notifyListeners();
-      
-      // Simulate API delay
-      await Future.delayed(const Duration(seconds: 2));
-      
-      // Validate credentials
-      if (phone.isEmpty || password.isEmpty) {
-        _errorMessage = _getLocalizedErrorMessage('fields_required');
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-      
-      // Remove any non-digit characters
+
       final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
-      
       if (cleanedPhone.length != 10) {
-        _errorMessage = _getLocalizedErrorMessage('phone_10_digits');
+        _errorMessage = 'Phone number must be 10 digits';
         _isLoading = false;
         notifyListeners();
         return false;
       }
-      
-      if (password.length < 6) {
-        _errorMessage = _getLocalizedErrorMessage('password_6_chars');
-        _isLoading = false;
-        notifyListeners();
-        return false;
+
+      final response = await http.post(
+        Uri.parse('$_apiUrl/auth/farmer/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'phone': cleanedPhone, 'password': password}),
+      );
+
+      // Parse response body
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        // ignore, data stays empty
       }
-      
-      // For demo - hardcoded test user
-      if (cleanedPhone == '0912345678' && password == '123456') {
-        // Simulate successful login
+
+      if (response.statusCode == 200) {
+        // Extract token (could be 'token' or 'accessToken')
+        _token = data['token'] ?? data['accessToken'];
+
+        // Build user from response (assuming the response IS the user object)
         _currentUser = User(
-          id: '1',
-          name: 'John Farmer',
+          id:
+              data['farmerId']?.toString() ??
+              DateTime.now().millisecondsSinceEpoch.toString(),
+          name: data['full_name'] ?? 'Farmer',
           phone: cleanedPhone,
-          email: 'john@example.com',
-          region: 'Addis Ababa',
-          language: 'English',
-          profileImage: 'https://i.pravatar.cc/300',
-          registrationDate: DateTime.now(),
+          email: data['email'],
+          region: data['region'] ?? 'Addis Ababa',
+          language: data['language'] ?? 'English',
+          profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
+          registrationDate: data['registrationDate'] != null
+              ? DateTime.parse(data['registrationDate'])
+              : DateTime.now(),
         );
-        
-        // Save to SharedPreferences
-        await _saveUserToPrefs(_currentUser!);
-        
+        await _saveUserToPrefs(_currentUser!, token: _token);
         _isLoading = false;
         notifyListeners();
         return true;
       } else {
-        // For demo - create new user if doesn't exist
-        _currentUser = User(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: 'Demo User',
-          phone: cleanedPhone,
-          email: 'user@example.com',
-          region: 'Addis Ababa',
-          language: 'English',
-          profileImage: 'https://i.pravatar.cc/300',
-          registrationDate: DateTime.now(),
-        );
-        
-        // Save to SharedPreferences
-        await _saveUserToPrefs(_currentUser!);
-        
+        _errorMessage =
+            data['message'] ?? 'Login failed. Please check your credentials.';
         _isLoading = false;
         notifyListeners();
-        return true;
+        return false;
       }
-      
     } catch (e) {
-      _errorMessage = _getLocalizedErrorMessage('login_failed');
+      _errorMessage = 'Network error. Please try again.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
   }
 
-  Future<bool> register(User user, String password) async {
+  // ---------- REGISTER ----------
+  Future<bool> register({
+    required String name,
+    required String phone,
+    String? email,
+    required String password,
+  }) async {
     try {
       _isLoading = true;
       _errorMessage = null;
       notifyListeners();
-      
-      // Simulate API delay
-      await Future.delayed(const Duration(seconds: 2));
-      
-      // Validate input
-      if (user.name.isEmpty) {
-        _errorMessage = _getLocalizedErrorMessage('name_required');
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-      
-      if (user.phone.isEmpty) {
-        _errorMessage = _getLocalizedErrorMessage('phone_required');
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-      
-      // Clean phone number
-      final cleanedPhone = user.phone.replaceAll(RegExp(r'[^\d]'), '');
-      
+
+      final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
       if (cleanedPhone.length != 10) {
-        _errorMessage = _getLocalizedErrorMessage('phone_10_digits');
+        _errorMessage = 'Phone number must be 10 digits';
         _isLoading = false;
         notifyListeners();
         return false;
       }
-      
-      if (password.length < 6) {
-        _errorMessage = _getLocalizedErrorMessage('password_6_chars');
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-      
-      // Update user with cleaned phone
-      final updatedUser = User(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        name: user.name,
-        phone: cleanedPhone,
-        email: user.email,
-        region: user.region,
-        language: user.language,
-        profileImage: user.profileImage,
-        registrationDate: DateTime.now(),
+
+      final response = await http.post(
+        Uri.parse('$_apiUrl/auth/farmer/register'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'full_name': name,
+          'phone': cleanedPhone,
+          'email': email?.isEmpty ?? true ? null : email,
+          'password': password,
+        }),
       );
-      
-      // Simulate registration
-      _currentUser = updatedUser;
-      
-      // Save to SharedPreferences
-      await _saveUserToPrefs(updatedUser);
-      
-      _isLoading = false;
-      notifyListeners();
-      return true;
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        // ignore
+      }
+
+      if (response.statusCode == 201) {
+        _token = data['token'] ?? data['accessToken'];
+
+        _currentUser = User(
+          id:
+              data['farmerId']?.toString() ??
+              DateTime.now().millisecondsSinceEpoch.toString(),
+          name: name,
+          phone: cleanedPhone,
+          email: email,
+          region: data['region'] ?? 'Addis Ababa',
+          language: data['language'] ?? 'English',
+          profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
+          registrationDate: DateTime.now(),
+        );
+        await _saveUserToPrefs(_currentUser!, token: _token);
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage =
+            data['message'] ?? 'Registration failed. Please try again.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
     } catch (e) {
-      _errorMessage = _getLocalizedErrorMessage('registration_failed');
+      _errorMessage = 'Network error. Please try again.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
   }
 
+  // ---------- FETCH PROFILE (GET) ----------
+  Future<bool> fetchProfile() async {
+    if (_token == null) return false;
+    try {
+      _isLoading = true;
+      notifyListeners();
+
+      final url = Uri.parse('$_apiUrl/farmers/profile');
+      final headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $_token',
+      };
+
+      debugPrint('GET $url');
+      debugPrint('Headers: $headers');
+
+      final response = await http.get(url, headers: headers);
+
+      debugPrint('Fetch profile status: ${response.statusCode}');
+      debugPrint('Fetch profile body: ${response.body}');
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        debugPrint('Failed to parse response: $e');
+      }
+
+      if (response.statusCode == 200) {
+        final userData = data['user'] ?? data; // adjust if nested
+        _currentUser = User(
+          id: userData['farmerId']?.toString() ?? _currentUser?.id ?? '',
+          name: userData['full_name'] ?? _currentUser?.name ?? '',
+          phone: userData['phone'] ?? _currentUser?.phone ?? '',
+          email: userData['email'] ?? _currentUser?.email,
+          region: userData['region'] ?? _currentUser?.region ?? 'Addis Ababa',
+          language: userData['language'] ?? _currentUser?.language ?? 'English',
+          profileImage:
+              userData['profileImage'] ??
+              _currentUser?.profileImage ??
+              'https://i.pravatar.cc/300',
+          registrationDate: userData['registrationDate'] != null
+              ? DateTime.parse(userData['registrationDate'])
+              : _currentUser?.registrationDate ?? DateTime.now(),
+        );
+        await _saveUserToPrefs(_currentUser!, token: _token);
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage = data['message'] ?? 'Failed to load profile.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error. Please try again.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ---------- UPDATE PROFILE (PUT) ----------
+  Future<bool> updateProfile(User updatedUser) async {
+    if (_token == null) {
+      _errorMessage = 'Not authenticated';
+      return false;
+    }
+
+    try {
+      _isLoading = true;
+      notifyListeners();
+
+      final url = Uri.parse('$_apiUrl/farmers/profile');
+      final headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $_token',
+      };
+      final body = {
+        'full_name': updatedUser.name,
+        'email': updatedUser.email,
+        'region': updatedUser.region,
+        'language': updatedUser.language,
+      };
+
+      // Log the request
+      debugPrint('PUT $url');
+      debugPrint('Headers: $headers');
+      debugPrint('Body: ${json.encode(body)}');
+
+      final response = await http.put(
+        url,
+        headers: headers,
+        body: json.encode(body),
+      );
+
+      // Log the response
+      debugPrint('Update profile status: ${response.statusCode}');
+      debugPrint('Update profile body: ${response.body}');
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        debugPrint('Failed to parse response: $e');
+      }
+
+      if (response.statusCode == 200) {
+        _currentUser = updatedUser;
+        await _saveUserToPrefs(updatedUser, token: _token);
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage =
+            data['message'] ?? 'Update failed (${response.statusCode})';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error: $e';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ---------- FORGOT PASSWORD: send OTP ----------
+  Future<bool> forgotPassword(String phone) async {
+    try {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+
+      final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
+      if (cleanedPhone.length != 10) {
+        _errorMessage = 'Phone number must be 10 digits';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      final response = await http.post(
+        Uri.parse('$_apiUrl/auth/farmer/forgot'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'phone': cleanedPhone}),
+      );
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        // ignore
+      }
+
+      if (response.statusCode == 200) {
+        _pendingPhone = cleanedPhone;
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage = data['message'] ?? 'Failed to send OTP.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error. Please try again.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ---------- VERIFY OTP AND RESET PASSWORD ----------
+  Future<bool> verifyOtpAndReset({
+    required String phone,
+    required String otp,
+    required String newPassword,
+  }) async {
+    try {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+
+      final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
+
+      final response = await http.post(
+        Uri.parse('$_apiUrl/auth/farmer/verify_otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'phone': cleanedPhone,
+          'otp': otp,
+          'newPassword': newPassword,
+        }),
+      );
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        // ignore
+      }
+
+      if (response.statusCode == 200) {
+        _pendingPhone = null;
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage = data['message'] ?? 'Invalid OTP or reset failed.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error. Please try again.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ---------- LOGOUT ----------
   Future<bool> logout() async {
     try {
       _isLoading = true;
       notifyListeners();
-      
-      await Future.delayed(const Duration(milliseconds: 500));
-      
-      // Clear SharedPreferences
+
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('isLoggedIn');
       await prefs.remove('userId');
@@ -227,8 +456,10 @@ class AuthProvider with ChangeNotifier {
       await prefs.remove('userLanguage');
       await prefs.remove('userProfileImage');
       await prefs.remove('registrationDate');
-      
+      await prefs.remove('authToken');
+
       _currentUser = null;
+      _token = null;
       _errorMessage = null;
       _isLoading = false;
       notifyListeners();
@@ -240,142 +471,79 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> updateProfile(User updatedUser) async {
-    try {
-      _isLoading = true;
-      notifyListeners();
-      
-      await Future.delayed(const Duration(seconds: 1));
-      
-      // Validate phone number if changed
-      if (updatedUser.phone != _currentUser?.phone) {
-        final cleanedPhone = updatedUser.phone.replaceAll(RegExp(r'[^\d]'), '');
-        if (cleanedPhone.length != 10) {
-          _errorMessage = _getLocalizedErrorMessage('phone_10_digits');
-          _isLoading = false;
-          notifyListeners();
-          return false;
-        }
-        updatedUser = updatedUser.copyWith(phone: cleanedPhone);
-      }
-      
-      _currentUser = updatedUser;
-      
-      // Update SharedPreferences
-      await _saveUserToPrefs(updatedUser);
-      
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = _getLocalizedErrorMessage('update_failed');
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
-  }
-  
   void clearError() {
     _errorMessage = null;
     notifyListeners();
   }
 
-// Update the _saveUserToPrefs method in AuthProvider:
-
-Future<void> _saveUserToPrefs(User user) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool('isLoggedIn', true);
-  await prefs.setString('userId', user.id);
-  await prefs.setString('userName', user.name);
-  await prefs.setString('userPhone', user.phone);
-  
-  if (user.email != null) {
-    await prefs.setString('userEmail', user.email!);
-  }
-  
-  await prefs.setString('userRegion', user.region);
-  await prefs.setString('userLanguage', user.language);
-  
-  if (user.profileImage != null) {
-    await prefs.setString('userProfileImage', user.profileImage!);
-  }
-  
-  await prefs.setString('registrationDate', user.registrationDate.toIso8601String());
-  await prefs.setStringList('userFavoriteCrops', user.favoriteCrops);
-}
-
-// Update the initialize method to load favorite crops:
-
-// Add methods to update favorite crops in AuthProvider:
-
-Future<bool> addFavoriteCrop(String crop) async {
-  try {
-    if (_currentUser == null) return false;
-    
-    _isLoading = true;
-    notifyListeners();
-    
-    await Future.delayed(const Duration(milliseconds: 500));
-    
-    _currentUser = _currentUser!.addFavoriteCrop(crop);
-    
-    // Update SharedPreferences
+  Future<void> _saveUserToPrefs(User user, {String? token}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('userFavoriteCrops', _currentUser!.favoriteCrops);
-    
-    _isLoading = false;
-    notifyListeners();
-    return true;
-  } catch (e) {
-    _isLoading = false;
-    notifyListeners();
-    return false;
+    await prefs.setBool('isLoggedIn', true);
+    await prefs.setString('userId', user.id);
+    await prefs.setString('userName', user.name);
+    await prefs.setString('userPhone', user.phone);
+    if (user.email != null) {
+      await prefs.setString('userEmail', user.email!);
+    }
+    await prefs.setString('userRegion', user.region);
+    await prefs.setString('userLanguage', user.language);
+    if (user.profileImage != null) {
+      await prefs.setString('userProfileImage', user.profileImage!);
+    }
+    await prefs.setString(
+      'registrationDate',
+      user.registrationDate.toIso8601String(),
+    );
+    await prefs.setStringList('userFavoriteCrops', user.favoriteCrops);
+    if (token != null) {
+      await prefs.setString('authToken', token);
+    }
   }
-}
 
-Future<bool> removeFavoriteCrop(String crop) async {
-  try {
-    if (_currentUser == null) return false;
-    
-    _isLoading = true;
-    notifyListeners();
-    
-    await Future.delayed(const Duration(milliseconds: 500));
-    
-    _currentUser = _currentUser!.removeFavoriteCrop(crop);
-    
-    // Update SharedPreferences
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('userFavoriteCrops', _currentUser!.favoriteCrops);
-    
-    _isLoading = false;
-    notifyListeners();
-    return true;
-  } catch (e) {
-    _isLoading = false;
-    notifyListeners();
-    return false;
+  // Favorite crops methods (unchanged)
+  Future<bool> addFavoriteCrop(String crop) async {
+    try {
+      if (_currentUser == null) return false;
+      _isLoading = true;
+      notifyListeners();
+      await Future.delayed(const Duration(milliseconds: 500));
+      _currentUser = _currentUser!.addFavoriteCrop(crop);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        'userFavoriteCrops',
+        _currentUser!.favoriteCrops,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
   }
-}
 
-// Add getter for favorite crops
-List<String> get favoriteCrops => _currentUser?.favoriteCrops ?? [];
-  // Get localized error messages
-  String _getLocalizedErrorMessage(String key) {
-    // Since AuthProvider doesn't have direct access to LanguageProvider,
-    // we'll return English messages by default
-    // The actual language will be handled by the UI screens
-    final errorMessages = {
-      'fields_required': 'Phone and password are required',
-      'phone_10_digits': 'Phone number must be 10 digits',
-      'password_6_chars': 'Password must be at least 6 characters',
-      'login_failed': 'Login failed. Please check your credentials',
-      'name_required': 'Name is required',
-      'phone_required': 'Phone number is required',
-      'registration_failed': 'Registration failed. Please try again',
-      'update_failed': 'Update failed. Please try again',
-    };
-    
-    return errorMessages[key] ?? 'An error occurred';
+  Future<bool> removeFavoriteCrop(String crop) async {
+    try {
+      if (_currentUser == null) return false;
+      _isLoading = true;
+      notifyListeners();
+      await Future.delayed(const Duration(milliseconds: 500));
+      _currentUser = _currentUser!.removeFavoriteCrop(crop);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        'userFavoriteCrops',
+        _currentUser!.favoriteCrops,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
   }
+
+  List<String> get favoriteCrops => _currentUser?.favoriteCrops ?? [];
 }

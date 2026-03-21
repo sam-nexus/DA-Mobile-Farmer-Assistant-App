@@ -13,8 +13,7 @@ class AppConstants {
     'English',
     'Amharic',
     'Afan Oromo',
-    'Tigrinya',
-    'Somali',
+   
   ];
   
   static const List<String> regions = [

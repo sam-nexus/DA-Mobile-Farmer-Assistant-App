@@ -398,8 +398,8 @@ class LanguageProvider extends ChangeNotifier {
       },
       'maize_price_increased': {
         'english': 'Maize prices increased by 2.5%',
-        'amharic': 'የገብስ ዋጋ 2.5% ጨምሯል',
-        'afanOromo': 'Gatiin booqqee 2.5% dabalate',
+        'amharic': 'የበቆሎ ዋጋ 2.5% ጨምሯል', // corrected from ገብስ to በቆሎ
+        'afanOromo': 'Gatiin Boqolloo 2.5% dabalate', // corrected from Garbuu to Boqolloo
       },
       'weather_update': {
         'english': 'Weather Update',
@@ -486,6 +486,21 @@ class LanguageProvider extends ChangeNotifier {
         'english': 'Camera',
         'amharic': 'ካሜራ',
         'afanOromo': 'Kaameeraa',
+      },
+      'diredawa_market': {
+        'english': 'Dire Dawa Market',
+        'amharic': 'ድሬዳዋ ገበያ',
+        'afanOromo': 'Gabaa Dirre Dhawaa',
+      },
+      'jimma_market': {
+        'english': 'Jimma Market',
+        'amharic': 'ጅማ ገበያ',
+        'afanOromo': 'Gabaa Jimmaa',
+      },
+      'merkato_central': {
+        'english': 'Merkato Central',
+        'amharic': 'መርካቶ ማዕከል',
+        'afanOromo': 'Merkato Central',
       },
       'analyzing_image': {
         'english': 'Analyzing Image...',
@@ -624,6 +639,31 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ስለ ግብርና ይጠይቁ...',
         'afanOromo': 'Qonna ilaalchisee gaafadhu...',
       },
+      'sidama_market': {
+        'english': 'Sidama Market',
+        'amharic': 'ሲዳማ ገበያ',
+        'afanOromo': 'Gabaa Sidaamaa',
+      },
+      'hawasa_market': {
+        'english': 'Hawasa Market',
+        'amharic': 'ሀዋሳ ገበያ',
+        'afanOromo': 'Gabaa Hawaasaa',
+      },
+      'adama_market': {
+        'english': 'Adama Market',
+        'amharic': 'አዳማ ገበያ',
+        'afanOromo': 'Gabaa Adamaa',
+      },
+      'mekelle_market': {
+        'english': 'Mekelle Market',
+        'amharic': 'መቀሌ ገበያ',
+        'afanOromo': 'Gabaa Maqalee',
+      },
+      'harari_market': {
+        'english': 'Harari Market',
+        'amharic': 'ሐረሪ ገበያ',
+        'afanOromo': 'Gabaa Hararii',
+      },
       'quick_plant_season': {
         'english': 'Plant season',
         'amharic': 'የአዝርት ወቅት',
@@ -673,17 +713,17 @@ class LanguageProvider extends ChangeNotifier {
       },
       'chat_question_maize': {
         'english': 'What\'s the best time to plant maize in Ethiopia?',
-        'amharic': 'በኢትዮጵያ ገብስ ለመትከል ምርጡ ጊዜ ምንድን ነው?',
+        'amharic': 'በኢትዮጵያ በቆሎ ለመትከል ምርጡ ጊዜ ምንድን ነው?', // corrected from ገብስ to በቆሎ
         'afanOromo':
-            'Itoophiyaa keessatti booqqee dhiiguuf yeroo gaarii eenyuu?',
+            'Itoophiyaa keessatti Boqolloo dhiiguuf yeroo gaariin yoomi?', // corrected from Garbuu to Boqolloo
       },
       'chat_response_maize': {
         'english':
             'The best time to plant maize in Ethiopia is during the main rainy season from June to July. Make sure soil temperature is above 15°C.',
         'amharic':
-            'በኢትዮጵያ ገብስ ለመትከል ምርጡ ጊዜ ዋናው የዝናብ ወቅት ከጁን እስከ ጁላይ ነው። የአፈር ሙቀት ከ15°ሴ በላይ መሆኑን ያረጋግጡ።',
+            'በኢትዮጵያ በቆሎ ለመትከል ምርጡ ጊዜ ዋናው የዝናብ ወቅት ከጁን እስከ ጁላይ ነው። የአፈር ሙቀት ከ15°ሴ በላይ መሆኑን ያረጋግጡ።', // corrected
         'afanOromo':
-            'Itoophiyaa keessatti booqqee dhiiguuf yeroo gaarii yeroo roobaa guddaa June irraa Julytti. Ho\'insa dhoqqee 15°C ol ta\'uu mirkaneeffadhu.',
+            'Itoophiyaa keessatti Boqolloo dhiiguuf yeroo gaarii yeroo roobaa guddaa June irraa Julytti. Ho\'insa dhoqqee 15°C ol ta\'uu mirkaneeffadhu.', // corrected
       },
       'chat_question_pest': {
         'english': 'Thanks! What about pest control?',
@@ -694,9 +734,9 @@ class LanguageProvider extends ChangeNotifier {
         'english':
             'The best time to plant maize in Ethiopia is during the main rainy season (June-July). Soil temp should be above 15°C. Need region-specific advice?',
         'amharic':
-            'በኢትዮጵያ ገብስ ለመትከል ምርጡ ጊዜ ዋናው የዝናብ ወቅት (ጁን-ጁላይ) ነው። የአፈር ሙቀት ከ15°ሴ በላይ መሆን አለበት። የተወሰነ ክልል ምክር ይፈልጋሉ?',
+            'በኢትዮጵያ በቆሎ ለመትከል ምርጡ ጊዜ ዋናው የዝናብ ወቅት (ጁን-ጁላይ) ነው። የአፈር ሙቀት ከ15°ሴ በላይ መሆን አለበት። የተወሰነ ክልል ምክር ይፈልጋሉ?', // corrected
         'afanOromo':
-            'Itoophiyaa keessatti booqqee dhiiguuf yeroo gaarii yeroo roobaa guddaa (June-July) dha. Ho\'insa dhoqqee 15°C ol ta\'uu qaba. Gorsa naannoo adda addaa barbaadduu?',
+            'Itoophiyaa keessatti Boqolloo dhiiguuf yeroo gaarii yeroo roobaa guddaa (June-July) dha. Ho\'insa dhoqqee 15°C ol ta\'uu qaba. Gorsa naannoo adda addaa barbaadduu?', // corrected
       },
       'ai_response_pest': {
         'english':
@@ -800,7 +840,7 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ሁሉም አዝርቶች',
         'afanOromo': 'Qonna Hunda',
       },
-      'maize': {'english': 'Maize', 'amharic': 'ገብስ', 'afanOromo': 'Booqqee'},
+      'maize': {'english': 'Maize', 'amharic': 'በቆሎ', 'afanOromo': 'Boqolloo'},  // CORRECTED
       'all_markets': {
         'english': 'All Markets',
         'amharic': 'ሁሉም ገበያዎች',
@@ -808,7 +848,7 @@ class LanguageProvider extends ChangeNotifier {
       },
       'wheat': {'english': 'Wheat', 'amharic': 'ስንዴ', 'afanOromo': 'Qamadiin'},
       'teff': {'english': 'Teff', 'amharic': 'ጤፍ', 'afanOromo': 'Xaafii'},
-      'barley': {'english': 'Barley', 'amharic': 'ገብስ', 'afanOromo': 'Booqqee'},
+      'barley': {'english': 'Barley', 'amharic': 'ገብስ', 'afanOromo': 'Garbuu'},
       'coffee': {'english': 'Coffee', 'amharic': 'ቡና', 'afanOromo': 'Buna'},
       'sorghum': {
         'english': 'Sorghum',
@@ -824,7 +864,7 @@ class LanguageProvider extends ChangeNotifier {
       'sesame': {
         'english': 'Sesame',
         'amharic': 'ሰሊጥ',
-        'afanOromo': 'Selittii',
+        'afanOromo': 'Selixii',
       },
       'millet': {'english': 'Millet', 'amharic': 'ባግራ', 'afanOromo': 'Bagraa'},
       'rice': {'english': 'Rice', 'amharic': 'ሩዝ', 'afanOromo': 'Ruzii'},
@@ -1094,9 +1134,9 @@ class LanguageProvider extends ChangeNotifier {
       'disease_detected_message': {
         'english':
             'Maize leaf blight detected in your field. Take immediate action.',
-        'amharic': 'በእርሻዎ ውስጥ የገብስ ቅጠል ችግር ተገኝቷል። ፈጣን እርምጃ ይውሰዱ።',
+        'amharic': 'በእርሻዎ ውስጥ የበቆሎ ቅጠል ችግር ተገኝቷል። ፈጣን እርምጃ ይውሰዱ።', // corrected
         'afanOromo':
-            'Booqqee baala dhukkuba mana keessan keessatti adda baha. Hojii dafan taasisi.',
+            'Boqolloo keessan keessatti dhukkuba baalaa adda baha. Hojii dafan taasisi.', // corrected
       },
       'weather_alert_message': {
         'english':
@@ -1113,9 +1153,9 @@ class LanguageProvider extends ChangeNotifier {
       },
       'irrigation_reminder_message': {
         'english': 'Time to irrigate your maize field. Soil moisture is low.',
-        'amharic': 'የገብስ እርሻዎን ለመስጠት ጊዜው አድርሷል። የአፈር እርጥበት ዝቅተኛ ነው።',
+        'amharic': 'የበቆሎ እርሻዎን ለማጠጣት ጊዜው አድርሷል። የአፈር እርጥበት ዝቅተኛ ነው።', // corrected
         'afanOromo':
-            'Yeroo booqqee mana keessan bishaan kennuuf. Qorraa dhoqqee xiqqaa dha.',
+            'Yeroo boqolloo keessan bishaan kennuuf. Qorraa dhoqqee xiqqaa dha.', // corrected
       },
       'market_trend_message': {
         'english': 'Teff demand is rising. Consider planting more this season.',
@@ -1128,7 +1168,7 @@ class LanguageProvider extends ChangeNotifier {
             'Your barley is ready for harvest. Best time is early morning.',
         'amharic': 'የእርስዎ ገብስ ለምርት ዝግጁ ነው። ምርጡ ጊዜ ጠዋት ማለዳ ነው።',
         'afanOromo':
-            'Booqqee keessan qarshiif qophaa\'e. Yeroo gaarii ganama olaanaa.',
+            'Garbuu keessan qarshiif qophaa\'e. Yeroo gaarii ganama olaanaa.',
       },
       'crop_rotation_message': {
         'english':
@@ -1380,86 +1420,6 @@ class LanguageProvider extends ChangeNotifier {
         'afanOromo': 'Boba\'a',
       },
       'foggy': {'english': 'Foggy', 'amharic': 'ጭጋግ', 'afanOromo': 'Duumeessa'},
-      //     'sunny': {
-      //   'english': 'Sunny',
-      //   'amharic': 'ፀሃይ',
-      //   'afanOromo': 'Aduu',
-      // },
-      // 'partly_cloudy': {
-      //   'english': 'Partly Cloudy',
-      //   'amharic': 'ከፊል ደመናማ',
-      //   'afanOromo': 'Duumeessa xiqqaa',
-      // },
-      // 'rainy': {
-      //   'english': 'Rainy',
-      //   'amharic': 'ዝናባማ',
-      //   'afanOromo': 'Rooba',
-      // },
-      // 'mostly_sunny': {
-      //   'english': 'Mostly Sunny',
-      //   'amharic': 'በዋናነት ፀሃያማ',
-      //   'afanOromo': 'Aduu baay\'ee',
-      // },
-      // 'light_rain': {
-      //   'english': 'Light Rain',
-      //   'amharic': 'ቀላል ዝናብ',
-      //   'afanOromo': 'Rooba xiqqaa',
-      // },
-      // 'storm': {
-      //   'english': 'Storm',
-      //   'amharic': 'አውሎ ነፋስ',
-      //   'afanOromo': 'Bokkaa',
-      // },
-      // 'foggy': {
-      //   'english': 'Foggy',
-      //   'amharic': 'ጭጋግ',
-      //   'afanOromo': 'Duumeessa',
-      // },
-      // 'today': {
-      //   'english': 'Today',
-      //   'amharic': 'ዛሬ',
-      //   'afanOromo': 'Har\'a',
-      // },
-      // 'humidity': {
-      //   'english': 'Humidity',
-      //   'amharic': 'እርጥበት',
-      //   'afanOromo': 'Qilleensa',
-      // },
-      // 'wind': {
-      //   'english': 'Wind',
-      //   'amharic': 'ነፋስ',
-      //   'afanOromo': 'Qilleensa',
-      // },
-      // 'pressure': {
-      //   'english': 'Pressure',
-      //   'amharic': 'ግፊት',
-      //   'afanOromo': 'Dhiibbaa',
-      // },
-      // 'addis_ababa': {
-      //   'english': 'Addis Ababa',
-      //   'amharic': 'አዲስ አበባ',
-      //   'afanOromo': 'Finfinnee',
-      // },
-      // 'oromia': {
-      //   'english': 'Oromia',
-      //   'amharic': 'ኦሮሚያ',
-      //   'afanOromo': 'Oromiyaa',
-      // },
-      // 'amhara': {
-      //   'english': 'Amhara',
-      //   'amharic': 'አማራ',
-      //   'afanOromo': 'Amaaraa',
-      // },
-      // 'tigray': {
-      //   'english': 'Tigray',
-      //   'amharic': 'ትግራይ',
-      //   'afanOromo': 'Tigraay',
-      // },
-      // 'snnpr': {
-      //   'english': 'SNNPR',
-      //   'amharic': 'ደቡብ',
-      //   'afanOromo': 'Kibbaa',
-      // },
       'todays_weather_description': {
         'english': "Today's Weather Guide",
         'amharic': "የዛሬ የአየር ሁኔታ መመሪያ",
