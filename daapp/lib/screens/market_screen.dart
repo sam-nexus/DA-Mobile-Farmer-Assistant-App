@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/models/market.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
-import 'package:farmer_assistant/services/market_service.dart'; // new import
+import 'package:farmer_assistant/services/market_service.dart';
 
 class MarketScreen extends StatefulWidget {
   const MarketScreen({super.key});
@@ -13,7 +13,7 @@ class MarketScreen extends StatefulWidget {
 }
 
 class _MarketScreenState extends State<MarketScreen> {
-  final MarketService _marketService = MarketService(); // new service
+  final MarketService _marketService = MarketService();
 
   List<MarketPrice> _marketPrices = [];
   String _selectedMarket = 'all_markets';
@@ -42,17 +42,17 @@ class _MarketScreenState extends State<MarketScreen> {
 
   // High-quality crop images from Unsplash
   final Map<String, String> _cropImages = {
-    'Maize': 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&h=400&fit=crop&crop=center', // Corn
-    'Wheat': 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=400&fit=crop&crop=center', // Wheat field
-    'Teff': 'https://images.unsplash.com/photo-1593115057322-e94b77572f20?w=400&h=400&fit=crop&crop=center', // Teff grains
-    'Barley': 'https://images.unsplash.com/photo-1597689010063-86acbcf3b5c9?w=400&h=400&fit=crop&crop=center', // Barley
-    'Coffee': 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center', // Coffee beans
-    'Sorghum': 'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&h=400&fit=crop&crop=center', // Sorghum
-    'Chickpea': 'https://images.unsplash.com/photo-1582721475776-8d5fc2c7553d?w=400&h=400&fit=crop&crop=center', // Chickpeas
-    'Lentil': 'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&h=400&fit=crop&crop=center', // Lentils
-    'Sesame': 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&h=400&fit=crop&crop=center', // Sesame seeds
-    'Millet': 'https://images.unsplash.com/photo-1560807707-8cc77767d783?w=400&h=400&fit=crop&crop=center', // Millet
-    'Rice': 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=400&fit=crop&crop=center', // Rice grains
+    'Maize': 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&h=400&fit=crop&crop=center',
+    'Wheat': 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=400&fit=crop&crop=center',
+    'Teff': 'https://images.unsplash.com/photo-1593115057322-e94b77572f20?w=400&h=400&fit=crop&crop=center',
+    'Barley': 'https://images.unsplash.com/photo-1597689010063-86acbcf3b5c9?w=400&h=400&fit=crop&crop=center',
+    'Coffee': 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center',
+    'Sorghum': 'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&h=400&fit=crop&crop=center',
+    'Chickpea': 'https://images.unsplash.com/photo-1582721475776-8d5fc2c7553d?w=400&h=400&fit=crop&crop=center',
+    'Lentil': 'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&h=400&fit=crop&crop=center',
+    'Sesame': 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&h=400&fit=crop&crop=center',
+    'Millet': 'https://images.unsplash.com/photo-1560807707-8cc77767d783?w=400&h=400&fit=crop&crop=center',
+    'Rice': 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=400&fit=crop&crop=center',
   };
 
   // Fallback colors for each crop
@@ -76,32 +76,39 @@ class _MarketScreenState extends State<MarketScreen> {
     _loadMarketData();
   }
 
-  // NEW: Load data from real API
-  void _loadMarketData() {
-    setState(() => _isLoading = true);
+  Future<void> _loadMarketData() async {
+    // First, try to load cached data
+    final cached = await _marketService.getCachedMarketPrices();
+    if (cached != null && cached.isNotEmpty) {
+      setState(() {
+        _marketPrices = cached;
+        _isLoading = false;
+      });
+    }
 
-    _marketService.fetchMarketPrices().then((prices) {
-      if (!mounted) return;
-      setState(() {
-        _marketPrices = prices;
-        _isLoading = false;
-      });
-    }).catchError((error) {
-      if (!mounted) return;
-      setState(() {
-        _marketPrices = []; // empty list on error
-        _isLoading = false;
-      });
-      // Optionally show a snackbar
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load market data: $error')),
-      );
-    });
+    // Then, try to fetch fresh data
+    try {
+      final fresh = await _marketService.fetchMarketPrices();
+      if (mounted) {
+        setState(() {
+          _marketPrices = fresh;
+          _isLoading = false;
+        });
+      }
+    } catch (error) {
+      // If we had no cache and fetch fails, show error
+      if (cached == null && mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load market data: $error')),
+        );
+      }
+    }
   }
 
-  // All the following methods remain UNCHANGED from the original file
-  // (they are identical to your original code, only _loadMarketData is replaced)
-
+  // All the following methods are exactly as in the original file
   Widget _buildCropImage(String cropName, {double size = 40}) {
     final imageUrl = _cropImages[cropName] ?? 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=400&h=400&fit=crop';
     final cropColor = _cropColors[cropName] ?? AppColors.primaryGreen;
@@ -258,7 +265,7 @@ class _MarketScreenState extends State<MarketScreen> {
       );
     }
 
-    // Filter and sort using real data (no mock fallback)
+    // Filter and sort
     List<MarketPrice> filtered = _marketPrices.where((p) {
       final englishCropName = p.crop ?? '';
       final englishMarketName = p.market ?? '';
@@ -290,7 +297,7 @@ class _MarketScreenState extends State<MarketScreen> {
       }
     });
 
-    // Trending list: top 5 by change percentage
+    // Trending list
     List<MarketPrice> trending = List.from(_marketPrices)
       ..sort((a, b) => (b.changePercentage ?? 0).compareTo(a.changePercentage ?? 0));
 
@@ -298,7 +305,7 @@ class _MarketScreenState extends State<MarketScreen> {
       backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
       body: CustomScrollView(
         slivers: [
-          /// MARKET INSIGHT CARD (ROUNDED + MARGIN)
+          /// MARKET INSIGHT CARD
           SliverToBoxAdapter(
             child: Container(
               margin: EdgeInsets.all(w * 0.04),
@@ -308,10 +315,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.primaryGreen,
-                    AppColors.secondaryGreen,
-                  ],
+                  colors: [AppColors.primaryGreen, AppColors.secondaryGreen],
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -351,10 +355,7 @@ class _MarketScreenState extends State<MarketScreen> {
           /// SEARCH BAR
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.01,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
               child: Container(
                 decoration: BoxDecoration(
                   color: isDark ? Colors.grey.shade800 : Colors.white,
@@ -377,8 +378,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     prefixIcon: Icon(Icons.search, color: theme.primaryColor),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
-                            icon: Icon(Icons.clear, 
-                              color: isDark ? Colors.white70 : Colors.grey),
+                            icon: Icon(Icons.clear, color: isDark ? Colors.white70 : Colors.grey),
                             onPressed: () {
                               _searchController.clear();
                               setState(() {});
@@ -386,10 +386,7 @@ class _MarketScreenState extends State<MarketScreen> {
                           )
                         : null,
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: w * 0.04,
-                      vertical: h * 0.018,
-                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.018),
                   ),
                   style: TextStyle(
                     color: isDark ? Colors.white : Colors.black,
@@ -401,16 +398,12 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
           ),
 
-          /// FILTERS IN ONE LINE
+          /// FILTERS
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.01,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
               child: Row(
                 children: [
-                  // Market Filter Dropdown
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
@@ -425,16 +418,11 @@ class _MarketScreenState extends State<MarketScreen> {
                         ],
                       ),
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.03,
-                          vertical: h * 0.008,
-                        ),
+                        padding: EdgeInsets.symmetric(horizontal: w * 0.03, vertical: h * 0.008),
                         child: DropdownButton<String>(
                           value: _selectedMarket,
                           isExpanded: true,
-                          icon: Icon(Icons.location_on, 
-                            color: theme.primaryColor, 
-                            size: bodySize * 1.2),
+                          icon: Icon(Icons.location_on, color: theme.primaryColor, size: bodySize * 1.2),
                           underline: const SizedBox(),
                           dropdownColor: isDark ? Colors.grey.shade900 : Colors.white,
                           items: _allMarketKeys.map((String marketKey) {
@@ -442,11 +430,7 @@ class _MarketScreenState extends State<MarketScreen> {
                               value: marketKey,
                               child: Row(
                                 children: [
-                                  Icon(
-                                    Icons.store,
-                                    size: bodySize,
-                                    color: theme.primaryColor,
-                                  ),
+                                  Icon(Icons.store, size: bodySize, color: theme.primaryColor),
                                   SizedBox(width: w * 0.02),
                                   Flexible(
                                     child: Text(
@@ -472,10 +456,7 @@ class _MarketScreenState extends State<MarketScreen> {
                       ),
                     ),
                   ),
-                  
                   SizedBox(width: w * 0.03),
-                  
-                  // Sort By Dropdown
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
@@ -490,16 +471,11 @@ class _MarketScreenState extends State<MarketScreen> {
                         ],
                       ),
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.03,
-                          vertical: h * 0.008,
-                        ),
+                        padding: EdgeInsets.symmetric(horizontal: w * 0.03, vertical: h * 0.008),
                         child: DropdownButton<String>(
                           value: _sortBy,
                           isExpanded: true,
-                          icon: Icon(Icons.sort, 
-                            color: theme.primaryColor, 
-                            size: bodySize * 1.2),
+                          icon: Icon(Icons.sort, color: theme.primaryColor, size: bodySize * 1.2),
                           underline: const SizedBox(),
                           dropdownColor: isDark ? Colors.grey.shade900 : Colors.white,
                           items: _sortOptionKeys.map((String optionKey) {
@@ -517,13 +493,11 @@ class _MarketScreenState extends State<MarketScreen> {
                               default:
                                 icon = Icons.sort_by_alpha;
                             }
-                            
                             return DropdownMenuItem<String>(
                               value: optionKey,
                               child: Row(
                                 children: [
-                                  Icon(icon, size: bodySize, 
-                                    color: theme.primaryColor),
+                                  Icon(icon, size: bodySize, color: theme.primaryColor),
                                   SizedBox(width: w * 0.02),
                                   Flexible(
                                     child: Text(
@@ -557,10 +531,7 @@ class _MarketScreenState extends State<MarketScreen> {
           /// TRENDING SECTION
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.015,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.015),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -576,10 +547,7 @@ class _MarketScreenState extends State<MarketScreen> {
                         ),
                       ),
                       Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.025,
-                          vertical: h * 0.005,
-                        ),
+                        padding: EdgeInsets.symmetric(horizontal: w * 0.025, vertical: h * 0.005),
                         decoration: BoxDecoration(
                           color: theme.primaryColor.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(12),
@@ -615,14 +583,8 @@ class _MarketScreenState extends State<MarketScreen> {
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: isDark
-                                  ? [
-                                      Colors.grey.shade800,
-                                      Colors.grey.shade900,
-                                    ]
-                                  : [
-                                      Colors.white,
-                                      Colors.grey.shade50,
-                                    ],
+                                  ? [Colors.grey.shade800, Colors.grey.shade900]
+                                  : [Colors.white, Colors.grey.shade50],
                             ),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
@@ -717,12 +679,7 @@ class _MarketScreenState extends State<MarketScreen> {
           /// MARKET LIST HEADER
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.only(
-                left: w * 0.04,
-                right: w * 0.04,
-                top: h * 0.03,
-                bottom: h * 0.01,
-              ),
+              padding: EdgeInsets.only(left: w * 0.04, right: w * 0.04, top: h * 0.03, bottom: h * 0.01),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -735,10 +692,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     ),
                   ),
                   Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: w * 0.03,
-                      vertical: h * 0.005,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: w * 0.03, vertical: h * 0.005),
                     decoration: BoxDecoration(
                       color: theme.primaryColor.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -767,23 +721,14 @@ class _MarketScreenState extends State<MarketScreen> {
                 final localizedTrend = _getLocalizedTrend(p.trend ?? '→ 0%', languageProvider);
                 
                 return Container(
-                  margin: EdgeInsets.symmetric(
-                    horizontal: w * 0.04,
-                    vertical: h * 0.006,
-                  ),
+                  margin: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.006),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: isDark
-                          ? [
-                              Colors.grey.shade800.withOpacity(0.7),
-                              Colors.grey.shade900.withOpacity(0.7),
-                            ]
-                          : [
-                              Colors.white,
-                              Colors.grey.shade50,
-                            ],
+                          ? [Colors.grey.shade800.withOpacity(0.7), Colors.grey.shade900.withOpacity(0.7)]
+                          : [Colors.white, Colors.grey.shade50],
                     ),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
@@ -802,12 +747,8 @@ class _MarketScreenState extends State<MarketScreen> {
                     padding: EdgeInsets.all(w * 0.04),
                     child: Row(
                       children: [
-                        // Crop Image
                         _buildCropImage(p.crop ?? 'Unknown', size: 48),
-                        
                         SizedBox(width: w * 0.04),
-                        
-                        // Crop Details
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -870,8 +811,6 @@ class _MarketScreenState extends State<MarketScreen> {
                             ],
                           ),
                         ),
-                        
-                        // Price
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
@@ -901,7 +840,6 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
           ),
 
-          // Bottom padding
           SliverToBoxAdapter(
             child: SizedBox(height: h * 0.08),
           ),

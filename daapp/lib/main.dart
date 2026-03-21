@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart'; // Add this import
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
@@ -14,7 +14,7 @@ import 'package:farmer_assistant/providers/weather_provider.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Load environment variables - ADD THIS LINE
+  // Load environment variables
   await dotenv.load(fileName: ".env");
   
   final prefs = await SharedPreferences.getInstance();
@@ -86,13 +86,9 @@ class FarmerAssistantApp extends StatelessWidget {
           },
           home: Consumer<AuthProvider>(
             builder: (context, authProvider, child) {
-              // Show loading screen while auth is initializing
+              // Show branded splash screen while auth is initializing
               if (!authProvider.isInitialized) {
-                return const Scaffold(
-                  body: Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                );
+                return const SplashScreen();
               }
               
               return authProvider.isLoggedIn
@@ -102,6 +98,69 @@ class FarmerAssistantApp extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// A beautiful splash screen with app logo and loading indicator.
+class SplashScreen extends StatelessWidget {
+  const SplashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final logoSize = size.width * 0.4;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // App Logo
+            ClipOval(
+              child: Image.asset(
+                'images/appicon.png', // make sure this path exists in your assets
+                width: logoSize,
+                height: logoSize,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  // Fallback if image not found
+                  return Container(
+                    width: logoSize,
+                    height: logoSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.green.withOpacity(0.2),
+                    ),
+                    child: Icon(
+                      Icons.agriculture,
+                      size: logoSize * 0.5,
+                      color: Colors.green,
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 30),
+            // Loading spinner
+            const CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.green),
+            ),
+            const SizedBox(height: 20),
+            // Optional app name
+            Text(
+              'Farmer Assistant',
+              style: TextStyle(
+                fontSize: size.width * 0.06,
+                fontWeight: FontWeight.bold,
+                color: isDarkMode ? Colors.white : Colors.green.shade700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

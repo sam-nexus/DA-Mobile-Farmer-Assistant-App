@@ -11,8 +11,18 @@ class AiAdviceService {
   /// Generate farming advice using Gemini API in the specified language.
   /// [language] should be one of: 'en', 'am', 'om'.
   Future<String> generateAdvice(Weather current, List<Weather> forecast, String language) async {
-    final prompt = _buildPrompt(current, forecast, language);
+    final prompt = _buildWeatherPrompt(current, forecast, language);
+    return _callGemini(prompt, language);
+  }
 
+  /// Generate a response to a user question in the specified language.
+  Future<String> generateChatResponse(String userQuestion, String language) async {
+    final prompt = _buildChatPrompt(userQuestion, language);
+    return _callGemini(prompt, language);
+  }
+
+  /// Common method to call Gemini API.
+  Future<String> _callGemini(String prompt, String language) async {
     try {
       final response = await http.post(
         Uri.parse(
@@ -34,31 +44,20 @@ class AiAdviceService {
         final text = data['candidates'][0]['content']['parts'][0]['text'];
         return text;
       } else {
-        throw Exception('Failed to generate advice: ${response.statusCode}');
+        throw Exception('Failed to generate response: ${response.statusCode}');
       }
     } catch (e) {
-      // Fallback to static English advice if API fails
-      return getFallbackAdvice(current); // still English, but you can later extend
+      // Return a localized fallback message based on language
+      return _getLocalizedFallback(language);
     }
   }
 
-  String _buildPrompt(Weather current, List<Weather> forecast, String language) {
+  String _buildWeatherPrompt(Weather current, List<Weather> forecast, String language) {
     String forecastSummary = forecast.take(3).map((w) {
       return '${w.condition}, ${w.temperature}°C, humidity ${w.humidity}%';
     }).join('; ');
 
-    // Map language code to full name for the prompt
-    String languageName;
-    switch (language) {
-      case 'am':
-        languageName = 'Amharic';
-        break;
-      case 'om':
-        languageName = 'Afan Oromo';
-        break;
-      default:
-        languageName = 'English';
-    }
+    String languageName = _getLanguageName(language);
 
     return '''
 You are a farming assistant. Based on the weather data below, give concise, actionable advice for farmers. Focus on irrigation, crop protection, planting, and harvesting if relevant.
@@ -79,7 +78,44 @@ Advice (2‑3 sentences):
 ''';
   }
 
-  /// Fallback advice in English (used when API fails).
+  String _buildChatPrompt(String userQuestion, String language) {
+    String languageName = _getLanguageName(language);
+
+    return '''
+You are a farming assistant. Answer the following farmer's question in a friendly, helpful manner. Give practical advice related to agriculture, crops, weather, market, or pests. Keep the answer concise (2‑3 sentences) and easy to understand.
+
+Question: $userQuestion
+
+Important: you must Respond in $languageName. Use the given language plainily and suitable for farmers.
+
+Answer:
+''';
+  }
+
+  String _getLanguageName(String language) {
+    switch (language) {
+      case 'am':
+        return 'Amharic';
+      case 'om':
+        return 'Afan Oromo';
+      default:
+        return 'English';
+    }
+  }
+
+  /// Fallback message when Gemini API fails.
+  String _getLocalizedFallback(String language) {
+    switch (language) {
+      case 'am':
+        return 'ይቅርታ፣ ለጥያቄዎ መልስ ለማግኘት አልቻልኩም። እባክዎ እንደገና ይሞክሩ።';
+      case 'om':
+        return 'Dhiifama, deebii gaafii keessanii argachuu hin dandeenye. Maaloo irra deebii yaali.';
+      default:
+        return 'Sorry, I couldn’t get an answer for your question. Please try again.';
+    }
+  }
+
+  /// Fallback advice for weather (used when API fails).
   String getFallbackAdvice(Weather current) {
     if (current.temperature > 35) {
       return 'High temperature alert! Ensure adequate irrigation and consider shading for sensitive crops.';

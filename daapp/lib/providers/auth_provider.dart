@@ -476,6 +476,58 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- CHANGE PASSWORD ----------
+Future<bool> changePassword({
+  required String currentPassword,
+  required String newPassword,
+}) async {
+  if (_token == null) {
+    _errorMessage = 'Not authenticated';
+    return false;
+  }
+
+  try {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final response = await http.put(
+      Uri.parse('$_apiUrl/auth/farmer/change-password'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $_token',
+      },
+      body: json.encode({
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      }),
+    );
+
+    final data = json.decode(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      // If the API returns a new token, update it
+      if (data['token'] != null) {
+        _token = data['token'];
+        await _saveUserToPrefs(_currentUser!, token: _token);
+      }
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } else {
+      _errorMessage = data['message'] ?? 'Password change failed.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  } catch (e) {
+    _errorMessage = 'Network error. Please try again.';
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+}
+
   Future<void> _saveUserToPrefs(User user, {String? token}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isLoggedIn', true);

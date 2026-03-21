@@ -10,6 +10,9 @@ import 'disease_screen.dart';
 import 'chatbot_screen.dart';
 import 'profile_screen.dart';
 import 'notifications_screen.dart';
+import 'about_screen.dart'; // new import
+import 'feedback_screen.dart'; // new import
+import 'settings_screen.dart';
 
 class MainAppScreen extends StatefulWidget {
   const MainAppScreen({super.key});
@@ -57,9 +60,7 @@ class _MainAppScreenState extends State<MainAppScreen> {
 
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const ChatbotScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const ChatbotScreen()),
     ).then((_) {
       if (mounted) {
         setState(() {
@@ -98,11 +99,11 @@ class _MainAppScreenState extends State<MainAppScreen> {
 
     return Scaffold(
       appBar: _buildCustomAppBar(
-        context, 
-        themeProvider, 
-        authProvider, 
+        context,
+        themeProvider,
+        authProvider,
         languageProvider,
-        screenHeight
+        screenHeight,
       ),
       body: Stack(
         children: [
@@ -162,11 +163,11 @@ class _MainAppScreenState extends State<MainAppScreen> {
   }
 
   PreferredSizeWidget _buildCustomAppBar(
-    BuildContext context, 
-    ThemeProvider themeProvider, 
+    BuildContext context,
+    ThemeProvider themeProvider,
     AuthProvider authProvider,
     LanguageProvider languageProvider,
-    double screenHeight
+    double screenHeight,
   ) {
     final user = authProvider.currentUser;
     final isDarkMode = themeProvider.isDarkMode;
@@ -206,7 +207,9 @@ class _MainAppScreenState extends State<MainAppScreen> {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => const NotificationsScreen()),
+                    MaterialPageRoute(
+                      builder: (context) => const NotificationsScreen(),
+                    ),
                   );
                 },
               ),
@@ -251,10 +254,10 @@ class _MainAppScreenState extends State<MainAppScreen> {
   }
 
   void _showMenuModal(
-    BuildContext context, 
-    bool isDarkMode, 
+    BuildContext context,
+    bool isDarkMode,
     double screenHeight,
-    LanguageProvider languageProvider
+    LanguageProvider languageProvider,
   ) {
     final menuFontSize = screenHeight * 0.016;
 
@@ -289,38 +292,49 @@ class _MainAppScreenState extends State<MainAppScreen> {
                 // Menu Items
                 _buildMenuOption(
                   context,
-                  Icons.bookmark_outline,
-                  _getLocalizedString('saved_info', languageProvider),
-                  menuFontSize,
-                  () => Navigator.pop(context),
-                ),
-                _buildMenuOption(
-                  context,
                   Icons.settings_outlined,
                   _getLocalizedString('settings', languageProvider),
                   menuFontSize,
-                  () => Navigator.pop(context),
+                  () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SettingsScreen(),
+                      ),
+                    );
+                  },
                 ),
-                _buildMenuOption(
-                  context,
-                  Icons.help_outline,
-                  _getLocalizedString('help_support', languageProvider),
-                  menuFontSize,
-                  () => Navigator.pop(context),
-                ),
+               
                 _buildMenuOption(
                   context,
                   Icons.feedback_outlined,
                   _getLocalizedString('feedback', languageProvider),
                   menuFontSize,
-                  () => Navigator.pop(context),
+                  () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const FeedbackScreen(),
+                      ),
+                    );
+                  },
                 ),
                 _buildMenuOption(
                   context,
                   Icons.info_outline,
                   _getLocalizedString('about_app', languageProvider),
                   menuFontSize,
-                  () => Navigator.pop(context),
+                  () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AboutScreen(),
+                      ),
+                    );
+                  },
                 ),
                 // Language Selector
                 _buildMenuOption(
@@ -343,7 +357,9 @@ class _MainAppScreenState extends State<MainAppScreen> {
                         children: [
                           Icon(
                             Icons.dark_mode_outlined,
-                            color: isDarkMode ? Colors.white70 : Colors.grey[700],
+                            color: isDarkMode
+                                ? Colors.white70
+                                : Colors.grey[700],
                           ),
                           const SizedBox(width: 12),
                           Text(
@@ -379,7 +395,10 @@ class _MainAppScreenState extends State<MainAppScreen> {
     );
   }
 
-  void _showLanguageDialog(BuildContext context, LanguageProvider languageProvider) {
+  void _showLanguageDialog(
+    BuildContext context,
+    LanguageProvider languageProvider,
+  ) {
     showDialog(
       context: context,
       builder: (context) {
@@ -424,20 +443,20 @@ class _MainAppScreenState extends State<MainAppScreen> {
     LanguageProvider languageProvider,
   ) {
     final isSelected = languageProvider.currentLanguage == language;
-    
+
     return ListTile(
       leading: Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: isSelected 
-            ? Theme.of(context).primaryColor.withOpacity(0.1)
-            : Colors.transparent,
+          color: isSelected
+              ? Theme.of(context).primaryColor.withOpacity(0.1)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected 
-              ? Theme.of(context).primaryColor
-              : Colors.transparent,
+            color: isSelected
+                ? Theme.of(context).primaryColor
+                : Colors.transparent,
           ),
         ),
         child: Center(
@@ -445,9 +464,7 @@ class _MainAppScreenState extends State<MainAppScreen> {
             languageCode,
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: isSelected 
-                ? Theme.of(context).primaryColor
-                : Colors.grey,
+              color: isSelected ? Theme.of(context).primaryColor : Colors.grey,
             ),
           ),
         ),
@@ -456,16 +473,13 @@ class _MainAppScreenState extends State<MainAppScreen> {
         languageName,
         style: TextStyle(
           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          color: isSelected 
-            ? Theme.of(context).primaryColor
-            : Theme.of(context).textTheme.bodyLarge?.color,
+          color: isSelected
+              ? Theme.of(context).primaryColor
+              : Theme.of(context).textTheme.bodyLarge?.color,
         ),
       ),
       trailing: isSelected
-          ? Icon(
-              Icons.check_circle,
-              color: Theme.of(context).primaryColor,
-            )
+          ? Icon(Icons.check_circle, color: Theme.of(context).primaryColor)
           : null,
       onTap: () {
         languageProvider.setLanguage(language);
@@ -474,9 +488,15 @@ class _MainAppScreenState extends State<MainAppScreen> {
     );
   }
 
-  Widget _buildMenuOption(BuildContext context, IconData icon, String text, double fontSize, VoidCallback onTap) {
+  Widget _buildMenuOption(
+    BuildContext context,
+    IconData icon,
+    String text,
+    double fontSize,
+    VoidCallback onTap,
+  ) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    
+
     return ListTile(
       leading: Container(
         width: 36,
@@ -533,47 +553,45 @@ class _MainAppScreenState extends State<MainAppScreen> {
         ],
       ),
       child: Padding(
-        padding: EdgeInsets.only(
-          bottom: safeAreaBottom + 6.0,
-        ),
+        padding: EdgeInsets.only(bottom: safeAreaBottom + 6.0),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _buildNavItem(
-              icon: Icons.home_outlined, 
-              activeIcon: Icons.home_filled, 
-              index: 0, 
-              theme: theme, 
-              isDarkMode: isDarkMode, 
-              iconSize: iconSize, 
-              isSelected: _currentIndex == 0
+              icon: Icons.home_outlined,
+              activeIcon: Icons.home_filled,
+              index: 0,
+              theme: theme,
+              isDarkMode: isDarkMode,
+              iconSize: iconSize,
+              isSelected: _currentIndex == 0,
             ),
             _buildNavItem(
-              icon: Icons.cloud_outlined, 
-              activeIcon: Icons.cloud, 
-              index: 1, 
-              theme: theme, 
-              isDarkMode: isDarkMode, 
-              iconSize: iconSize, 
-              isSelected: _currentIndex == 1
+              icon: Icons.cloud_outlined,
+              activeIcon: Icons.cloud,
+              index: 1,
+              theme: theme,
+              isDarkMode: isDarkMode,
+              iconSize: iconSize,
+              isSelected: _currentIndex == 1,
             ),
             _buildNavItem(
-              icon: Icons.camera_alt_outlined, 
-              activeIcon: Icons.camera_alt, 
-              index: 2, 
-              theme: theme, 
-              isDarkMode: isDarkMode, 
-              iconSize: iconSize, 
-              isSelected: _currentIndex == 2
+              icon: Icons.camera_alt_outlined,
+              activeIcon: Icons.camera_alt,
+              index: 2,
+              theme: theme,
+              isDarkMode: isDarkMode,
+              iconSize: iconSize,
+              isSelected: _currentIndex == 2,
             ),
             _buildNavItem(
-              icon: Icons.store_outlined, 
-              activeIcon: Icons.store, 
-              index: 3, 
-              theme: theme, 
-              isDarkMode: isDarkMode, 
-              iconSize: iconSize, 
-              isSelected: _currentIndex == 3
+              icon: Icons.store_outlined,
+              activeIcon: Icons.store,
+              index: 3,
+              theme: theme,
+              isDarkMode: isDarkMode,
+              iconSize: iconSize,
+              isSelected: _currentIndex == 3,
             ),
           ],
         ),
@@ -604,17 +622,24 @@ class _MainAppScreenState extends State<MainAppScreen> {
         transform: Matrix4.translationValues(0, isSelected ? -4.0 : 0.0, 0),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: isSelected ? theme.primaryColor : (isDarkMode ? Colors.grey[800] : Colors.grey[200]),
+          color: isSelected
+              ? theme.primaryColor
+              : (isDarkMode ? Colors.grey[800] : Colors.grey[200]),
           gradient: isSelected
               ? LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [theme.primaryColor, theme.primaryColor.withOpacity(0.9)],
+                  colors: [
+                    theme.primaryColor,
+                    theme.primaryColor.withOpacity(0.9),
+                  ],
                 )
               : null,
           boxShadow: [
             BoxShadow(
-              color: isSelected ? theme.primaryColor.withOpacity(0.3) : Colors.black.withOpacity(0.1),
+              color: isSelected
+                  ? theme.primaryColor.withOpacity(0.3)
+                  : Colors.black.withOpacity(0.1),
               blurRadius: isSelected ? 10 : 3,
               offset: Offset(0, isSelected ? 4 : 2),
             ),
@@ -623,7 +648,9 @@ class _MainAppScreenState extends State<MainAppScreen> {
         child: Icon(
           isSelected ? activeIcon : icon,
           size: iconSize * 1.15,
-          color: isSelected ? Colors.white : (isDarkMode ? Colors.white70 : Colors.grey[600]),
+          color: isSelected
+              ? Colors.white
+              : (isDarkMode ? Colors.white70 : Colors.grey[600]),
         ),
       ),
     );

@@ -20,9 +20,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
 
+  // Focus node for password field
+  final FocusNode _passwordFocusNode = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Clear any previous errors
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<AuthProvider>(context, listen: false).clearError();
     });
@@ -32,6 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _phoneController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
@@ -57,7 +62,15 @@ class _LoginScreenState extends State<LoginScreen> {
         (route) => false,
       );
     } else {
+      // If login fails, clear password field and focus it
+      _passwordController.clear();
       _showSnackBar(context, authProvider.errorMessage ?? 'login_failed');
+      // Request focus on the password field
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          FocusScope.of(context).requestFocus(_passwordFocusNode);
+        }
+      });
     }
   }
 
@@ -192,6 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         // Password Field
                         TextFormField(
                           controller: _passwordController,
+                          focusNode: _passwordFocusNode,
                           obscureText: _obscurePassword,
                           decoration: InputDecoration(
                             labelText: languageProvider.getLocalizedString('password'),

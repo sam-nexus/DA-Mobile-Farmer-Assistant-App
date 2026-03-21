@@ -5,112 +5,119 @@ import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
-import 'package:farmer_assistant/providers/weather_provider.dart'; // Add this import
-import 'package:farmer_assistant/models/weather.dart'; // Add this import
+import 'package:farmer_assistant/providers/weather_provider.dart';
+import 'package:farmer_assistant/models/weather.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    //final weatherData = MockData.getWeatherForecast();
-    final marketPrices = MockData.getMarketPrices();
-    final languageProvider = Provider.of<LanguageProvider>(context);
-    final authProvider = Provider.of<AuthProvider>(context);
-    final weatherProvider = Provider.of<WeatherProvider>(context); // Add this
-    
-    final currentUser = authProvider.currentUser;
-    final userName = currentUser?.name ?? 'Farmer';
-    final userRegion = currentUser?.region ?? 'Addis Ababa';
-    final userLanguage = languageProvider.currentLanguage;
+    return Consumer<AuthProvider>(
+      builder: (context, authProvider, child) {
+        final languageProvider = Provider.of<LanguageProvider>(context);
+        final weatherProvider = Provider.of<WeatherProvider>(context);
+        
+        final marketPrices = MockData.getMarketPrices();
+        
+        // Wait for auth provider to be initialized
+        if (!authProvider.isInitialized) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        
+        final currentUser = authProvider.currentUser;
+        final userName = currentUser?.name ?? 'Farmer';
+        final userRegion = currentUser?.region ?? 'Addis Ababa';
+        final userLanguage = languageProvider.currentLanguage;
 
-    final size = MediaQuery.of(context).size;
-    final width = size.width;
-    final height = size.height;
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+        final size = MediaQuery.of(context).size;
+        final width = size.width;
+        final height = size.height;
+        final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
-    final double baseFontSize = width * 0.04;
-    final double sectionTitleFontSize = baseFontSize * 1.1;
-    final double largeHeadingSize = width * 0.06;
-    final double iconSizeSmall = width * 0.05;
-    final double iconSizeMedium = width * 0.07;
-    final double iconSizeLarge = width * 0.09;
+        final double baseFontSize = width * 0.04;
+        final double sectionTitleFontSize = baseFontSize * 1.1;
+        final double largeHeadingSize = width * 0.06;
+        final double iconSizeSmall = width * 0.05;
+        final double iconSizeMedium = width * 0.07;
+        final double iconSizeLarge = width * 0.09;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(width * 0.04),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildWelcomeCard(
-            context, 
-            largeHeadingSize, 
-            baseFontSize, 
-            iconSizeLarge, 
-            width,
-            userName,
-            userRegion,
-            languageProvider,
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(width * 0.04),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildWelcomeCard(
+                context,
+                largeHeadingSize,
+                baseFontSize,
+                iconSizeLarge,
+                width,
+                userName,
+                userRegion,
+                languageProvider,
+              ),
+              SizedBox(height: height * 0.025),
+
+              _buildQuickActions(
+                context,
+                sectionTitleFontSize,
+                iconSizeMedium,
+                iconSizeSmall,
+                width,
+                height,
+                isDarkMode,
+                languageProvider,
+              ),
+              SizedBox(height: height * 0.025),
+
+              // Weather Overview with real data
+              weatherProvider.isLoading
+                  ? _buildWeatherLoading(width, height, isDarkMode)
+                  : weatherProvider.error != null
+                      ? _buildWeatherError(context, width, height, isDarkMode, languageProvider, weatherProvider)
+                      : _buildWeatherOverview(
+                          context,
+                          weatherProvider.forecast,
+                          sectionTitleFontSize,
+                          baseFontSize,
+                          iconSizeMedium,
+                          width,
+                          isDarkMode,
+                          languageProvider,
+                          weatherProvider.currentWeather,
+                        ),
+              SizedBox(height: height * 0.025),
+
+              _buildMarketOverview(
+                context,
+                marketPrices,
+                sectionTitleFontSize,
+                baseFontSize,
+                width,
+                isDarkMode,
+                languageProvider,
+                userLanguage,
+              ),
+              SizedBox(height: height * 0.025),
+
+              _buildRecentActivities(
+                context,
+                sectionTitleFontSize,
+                baseFontSize,
+                iconSizeSmall,
+                width,
+                isDarkMode,
+                languageProvider,
+              ),
+              SizedBox(height: height * 0.05),
+            ],
           ),
-          SizedBox(height: height * 0.025),
-
-          _buildQuickActions(
-            context, 
-            sectionTitleFontSize, 
-            iconSizeMedium, 
-            iconSizeSmall, 
-            width, 
-            height, 
-            isDarkMode,
-            languageProvider,
-          ),
-          SizedBox(height: height * 0.025),
-
-          // Weather Overview with real data
-          weatherProvider.isLoading
-              ? _buildWeatherLoading(width, height, isDarkMode)
-              : weatherProvider.error != null
-                  ? _buildWeatherError(context, width, height, isDarkMode, languageProvider, weatherProvider)
-                  : _buildWeatherOverview(
-                      context, 
-                      weatherProvider.forecast, // Pass real forecast data
-                      sectionTitleFontSize, 
-                      baseFontSize, 
-                      iconSizeMedium, 
-                      width, 
-                      isDarkMode,
-                      languageProvider,
-                      weatherProvider.currentWeather, // Pass current weather
-                    ),
-          SizedBox(height: height * 0.025),
-
-          _buildMarketOverview(
-            context, 
-            marketPrices, 
-            sectionTitleFontSize, 
-            baseFontSize, 
-            width, 
-            isDarkMode,
-            languageProvider,
-            userLanguage,
-          ),
-          SizedBox(height: height * 0.025),
-
-          _buildRecentActivities(
-            context, 
-            sectionTitleFontSize, 
-            baseFontSize, 
-            iconSizeSmall, 
-            width, 
-            isDarkMode,
-            languageProvider,
-          ),
-          SizedBox(height: height * 0.05), // Increased bottom padding
-        ],
-      ),
+        );
+      },
     );
   }
 
-  // Add loading widget for weather
   Widget _buildWeatherLoading(double width, double height, bool isDarkMode) {
     return Container(
       height: 180,
@@ -136,7 +143,6 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  // Add error widget for weather
   Widget _buildWeatherError(
     BuildContext context,
     double width,
@@ -193,10 +199,10 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildWelcomeCard(
-    BuildContext context, 
-    double largeHeadingSize, 
-    double baseFontSize, 
-    double iconSizeLarge, 
+    BuildContext context,
+    double largeHeadingSize,
+    double baseFontSize,
+    double iconSizeLarge,
     double width,
     String userName,
     String userRegion,
@@ -222,7 +228,6 @@ class DashboardScreen extends StatelessWidget {
       final dateFormat = DateFormat('EEEE, MMMM d', localeString);
       dateString = dateFormat.format(DateTime.now());
     } catch (e) {
-      // Fallback to English if locale not supported
       final dateFormat = DateFormat('EEEE, MMMM d', 'en_US');
       dateString = dateFormat.format(DateTime.now());
     }
@@ -332,19 +337,19 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildQuickActions(
-    BuildContext context, 
-    double titleFontSize, 
-    double iconSizeMedium, 
-    double iconSizeSmall, 
-    double width, 
-    double height, 
+    BuildContext context,
+    double titleFontSize,
+    double iconSizeMedium,
+    double iconSizeSmall,
+    double width,
+    double height,
     bool isDarkMode,
     LanguageProvider languageProvider,
   ) {
     return Container(
       constraints: BoxConstraints(
-        maxHeight: height * 0.2, // Increased max height
-        minHeight: height * 0.18, // Increased min height
+        maxHeight: height * 0.2,
+        minHeight: height * 0.18,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -381,36 +386,36 @@ class DashboardScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _buildCompactActionButton(
-                    context, 
-                    Icons.cloud, 
-                    _getLocalizedString('weather', languageProvider), 
-                    Colors.blue, 
-                    iconSizeMedium, 
-                    width
+                    context,
+                    Icons.cloud,
+                    _getLocalizedString('weather', languageProvider),
+                    Colors.blue,
+                    iconSizeMedium,
+                    width,
                   ),
                   _buildCompactActionButton(
-                    context, 
-                    Icons.trending_up, 
-                    _getLocalizedString('market', languageProvider), 
-                    Colors.green, 
-                    iconSizeMedium, 
-                    width
+                    context,
+                    Icons.trending_up,
+                    _getLocalizedString('market', languageProvider),
+                    Colors.green,
+                    iconSizeMedium,
+                    width,
                   ),
                   _buildCompactActionButton(
-                    context, 
-                    Icons.camera_alt, 
-                    _getLocalizedString('disease', languageProvider), 
-                    Colors.red, 
-                    iconSizeMedium, 
-                    width
+                    context,
+                    Icons.camera_alt,
+                    _getLocalizedString('disease', languageProvider),
+                    Colors.red,
+                    iconSizeMedium,
+                    width,
                   ),
                   _buildCompactActionButton(
-                    context, 
-                    Icons.chat, 
-                    _getLocalizedString('assistant', languageProvider), 
-                    Colors.purple, 
-                    iconSizeMedium, 
-                    width
+                    context,
+                    Icons.chat,
+                    _getLocalizedString('assistant', languageProvider),
+                    Colors.purple,
+                    iconSizeMedium,
+                    width,
                   ),
                 ],
               ),
@@ -422,12 +427,12 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildCompactActionButton(
-    BuildContext context, 
-    IconData icon, 
-    String label, 
-    Color color, 
-    double iconSize, 
-    double width
+    BuildContext context,
+    IconData icon,
+    String label,
+    Color color,
+    double iconSize,
+    double width,
   ) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
@@ -471,12 +476,12 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildWeatherOverview(
-    BuildContext context, 
-    List<Weather> weatherData, 
-    double titleFontSize, 
-    double baseFontSize, 
-    double iconSizeMedium, 
-    double width, 
+    BuildContext context,
+    List<Weather> weatherData,
+    double titleFontSize,
+    double baseFontSize,
+    double iconSizeMedium,
+    double width,
     bool isDarkMode,
     LanguageProvider languageProvider,
     Weather? currentWeather,
@@ -498,10 +503,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  // Navigate to weather screen
-                  // You can add navigation here if needed
-                },
+                onPressed: () {},
                 child: Text(
                   _getLocalizedString('view_all', languageProvider),
                   style: TextStyle(color: AppColors.primaryGreen, fontSize: baseFontSize * 0.9),
@@ -512,7 +514,7 @@ class DashboardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 180, // Increased height to prevent overflow
+          height: 180,
           child: weatherData.isEmpty
               ? Center(
                   child: Text(
@@ -524,18 +526,18 @@ class DashboardScreen extends StatelessWidget {
                 )
               : ListView.builder(
                   scrollDirection: Axis.horizontal,
-                  itemCount: weatherData.length > 5 ? 5 : weatherData.length, // Show max 5 days
+                  itemCount: weatherData.length > 5 ? 5 : weatherData.length,
                   physics: const BouncingScrollPhysics(),
                   itemBuilder: (context, index) {
                     final weather = weatherData[index];
                     final date = DateTime.now().add(Duration(days: index));
                     final localizedCondition = _getLocalizedWeatherCondition(weather.condition, languageProvider.currentLanguage);
                     return _buildWeatherCard(
-                      weather, 
-                      index == 0, 
-                      isDarkMode, 
-                      baseFontSize, 
-                      iconSizeMedium, 
+                      weather,
+                      index == 0,
+                      isDarkMode,
+                      baseFontSize,
+                      iconSizeMedium,
                       width,
                       localizedCondition,
                       languageProvider,
@@ -549,11 +551,11 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildWeatherCard(
-    Weather weather, 
-    bool isToday, 
-    bool isDarkMode, 
-    double baseFontSize, 
-    double iconSize, 
+    Weather weather,
+    bool isToday,
+    bool isDarkMode,
+    double baseFontSize,
+    double iconSize,
     double width,
     String localizedCondition,
     LanguageProvider languageProvider,
@@ -567,7 +569,6 @@ class DashboardScreen extends StatelessWidget {
     }
     if (isDarkMode) cardColor = Colors.grey.shade900.withOpacity(0.7);
 
-    // Localize day names
     final day = _getLocalizedDayFromDate(date, languageProvider.currentLanguage);
 
     return Container(
@@ -632,11 +633,11 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildMarketOverview(
-    BuildContext context, 
-    List marketPrices, 
-    double titleFontSize, 
-    double baseFontSize, 
-    double width, 
+    BuildContext context,
+    List marketPrices,
+    double titleFontSize,
+    double baseFontSize,
+    double width,
     bool isDarkMode,
     LanguageProvider languageProvider,
     Language userLanguage,
@@ -675,9 +676,9 @@ class DashboardScreen extends StatelessWidget {
             final localizedTrend = _getLocalizedTrend(price.trend, languageProvider);
             
             return _buildMarketItem(
-              price, 
-              isDarkMode, 
-              baseFontSize, 
+              price,
+              isDarkMode,
+              baseFontSize,
               width,
               localizedCrop,
               localizedMarket,
@@ -691,9 +692,9 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildMarketItem(
-    dynamic price, 
-    bool isDarkMode, 
-    double baseFontSize, 
+    dynamic price,
+    bool isDarkMode,
+    double baseFontSize,
     double width,
     String localizedCrop,
     String localizedMarket,
@@ -790,11 +791,11 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildRecentActivities(
-    BuildContext context, 
-    double titleFontSize, 
-    double baseFontSize, 
-    double iconSizeSmall, 
-    double width, 
+    BuildContext context,
+    double titleFontSize,
+    double baseFontSize,
+    double iconSizeSmall,
+    double width,
     bool isDarkMode,
     LanguageProvider languageProvider,
   ) {
@@ -827,39 +828,39 @@ class DashboardScreen extends StatelessWidget {
             child: Column(
               children: [
                 _buildActivityItem(
-                  Icons.camera_alt, 
+                  Icons.camera_alt,
                   _getLocalizedString('disease_detection', languageProvider),
                   _getLocalizedString('disease_detected_maize', languageProvider),
                   _getLocalizedTimeAgo('2_hours_ago', languageProvider),
-                  Colors.red, 
-                  iconSizeSmall, 
-                  baseFontSize, 
-                  width, 
-                  isDarkMode
+                  Colors.red,
+                  iconSizeSmall,
+                  baseFontSize,
+                  width,
+                  isDarkMode,
                 ),
-                SizedBox(height: width * 0.05), // Increased spacing
+                SizedBox(height: width * 0.05),
                 _buildActivityItem(
-                  Icons.trending_up, 
+                  Icons.trending_up,
                   _getLocalizedString('price_alert', languageProvider),
                   _getLocalizedString('maize_price_increased', languageProvider),
                   _getLocalizedTimeAgo('5_hours_ago', languageProvider),
-                  Colors.green, 
-                  iconSizeSmall, 
-                  baseFontSize, 
-                  width, 
-                  isDarkMode
+                  Colors.green,
+                  iconSizeSmall,
+                  baseFontSize,
+                  width,
+                  isDarkMode,
                 ),
-                SizedBox(height: width * 0.05), // Increased spacing
+                SizedBox(height: width * 0.05),
                 _buildActivityItem(
-                  Icons.cloud, 
+                  Icons.cloud,
                   _getLocalizedString('weather_update', languageProvider),
                   _getLocalizedString('rain_expected_tomorrow', languageProvider),
                   _getLocalizedTimeAgo('1_day_ago', languageProvider),
-                  Colors.blue, 
-                  iconSizeSmall, 
-                  baseFontSize, 
-                  width, 
-                  isDarkMode
+                  Colors.blue,
+                  iconSizeSmall,
+                  baseFontSize,
+                  width,
+                  isDarkMode,
                 ),
               ],
             ),
@@ -870,15 +871,15 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildActivityItem(
-    IconData icon, 
-    String title, 
-    String subtitle, 
-    String time, 
-    Color color, 
-    double iconSize, 
-    double baseFontSize, 
-    double width, 
-    bool isDarkMode
+    IconData icon,
+    String title,
+    String subtitle,
+    String time,
+    Color color,
+    double iconSize,
+    double baseFontSize,
+    double width,
+    bool isDarkMode,
   ) {
     return Row(
       children: [
@@ -927,8 +928,7 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  // Helper methods for localization
-
+  // ---------- Helper methods ----------
   String _getLocalizedString(String key, LanguageProvider languageProvider) {
     return languageProvider.getLocalizedString(key);
   }
@@ -951,14 +951,13 @@ class DashboardScreen extends StatelessWidget {
   }
 
   String _getValidLocaleString(Language language) {
-    // Use supported locales only
     switch (language) {
       case Language.english:
         return 'en_US';
       case Language.amharic:
         return 'am_ET';
       case Language.afanOromo:
-        return 'en_US'; // Fallback to English for Afan Oromo (locale not supported by intl)
+        return 'en_US';
     }
   }
 
@@ -987,7 +986,6 @@ class DashboardScreen extends StatelessWidget {
   }
 
   String _getLocalizedDayFromDate(DateTime date, Language language) {
-    // Get day abbreviation from date
     final dayAbbr = DateFormat('E').format(date);
     
     final dayMap = {

@@ -21,6 +21,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  // Focus nodes for password fields
+  final FocusNode _passwordFocusNode = FocusNode();
+
   String _selectedRegion = AppConstants.regions[0];
   String _selectedLanguage = 'English';
   bool _obscurePassword = true;
@@ -45,6 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
@@ -73,7 +77,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
         (route) => false,
       );
     } else {
+      // On failure, clear password fields and focus on password field
+      _passwordController.clear();
+      _confirmPasswordController.clear();
       _showSnackBar(context, authProvider.errorMessage ?? 'registration_failed');
+      // Focus on the password field
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          FocusScope.of(context).requestFocus(_passwordFocusNode);
+        }
+      });
     }
   }
 
@@ -421,6 +434,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         // Password Field
                         TextFormField(
                           controller: _passwordController,
+                          focusNode: _passwordFocusNode,
                           obscureText: _obscurePassword,
                           decoration: InputDecoration(
                             labelText: languageProvider.getLocalizedString('password'),

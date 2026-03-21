@@ -348,7 +348,199 @@ class LanguageProvider extends ChangeNotifier {
       'farm_insights_ready': {
         'english': 'Your farm insights are ready',
         'amharic': 'የግብርና ግኝቶችዎ ዝግጁ ናቸው',
-        'afanOromo': 'Qonna keessan qorannoon isiniif qophaa\'e',
+        'afanOromo': 'Qonna keessan Ammayyeessuuf',
+      },
+      'feedback_description': {
+        'english': 'We value your opinion. Please tell us how we can improve.',
+        'amharic': 'አስተያየትዎን እንመኛለን። እባክዎ እንዴት ማሻሻል እንደምንችል ይንገሩን።',
+        'afanOromo':
+            'Yaada keessan ni jaalanna. Maaloo akkamiin fooyyessuu dandeenyu nuu himaa.',
+      },
+      'full_name': {
+        'english': 'Full Name',
+        'amharic': 'ሙሉ ስም',
+        'afanOromo': 'Maqaa Guutuu',
+      },
+      'email_optional': {
+        'english': 'Email (Optional)',
+        'amharic': 'ኢሜይል (አማራጭ)',
+        'afanOromo': 'Imeelii (Filannoo)',
+      },
+      'email_invalid': {
+        'english': 'Please enter a valid email address',
+        'amharic': 'እባክዎ ትክክለኛ የኢሜይል አድራሻ ያስገቡ',
+        'afanOromo': 'Maaloo teessoo imeelii sirrii ta\'e galchaa',
+      },
+      'rate_experience': {
+        'english': 'Rate your experience',
+        'amharic': 'ልምድዎን ይገምግሙ',
+        'afanOromo': 'Muuxannoo keessan madaalaa',
+      },
+      'your_feedback': {
+        'english': 'Your Feedback',
+        'amharic': 'አስተያየትዎ',
+        'afanOromo': 'Yaada Keessan',
+      },
+      'feedback_hint': {
+        'english': 'What would you like to tell us?',
+        'amharic': 'ምን ማሳወቅ ይፈልጋሉ?',
+        'afanOromo': 'Waan nuu himuu barbaaddan maali?',
+      },
+      'feedback_required': {
+        'english': 'Please enter your feedback',
+        'amharic': 'እባክዎ አስተያየትዎን ያስገቡ',
+        'afanOromo': 'Maaloo yaada keessan galchaa',
+      },
+      'feedback_too_short': {
+        'english': 'Please provide more details (at least 10 characters)',
+        'amharic': 'እባክዎ ተጨማሪ ዝርዝር ይስጡ (ቢያንስ 10 ቁምፊዎች)',
+        'afanOromo': 'Maaloo odeeffannoo dabalataa kenni (guutumaan 10 qaccee)',
+      },
+      'submit_feedback': {
+        'english': 'Submit Feedback',
+        'amharic': 'አስተያየት አስገባ',
+        'afanOromo': 'Yaada Galchi',
+      },
+      'please_select_rating': {
+        'english': 'Please select a rating',
+        'amharic': 'እባክዎ ደረጃ ይምረጡ',
+        'afanOromo': 'Maaloo madaala filadhu',
+      },
+      'feedback_thank_you': {
+        'english': 'Thank you for your feedback!',
+        'amharic': 'ለአስተያየትዎ እናመሰግናለን!',
+        'afanOromo': 'Yaada keessaniif galatoomaa!',
+      },
+      'about_description_title': {
+        'english': 'About DA Mobile App',
+        'amharic': 'ስለ DA ሞባይል መተግበሪያ',
+        'afanOromo': 'Waa’ee App Mobayilaa DA',
+      },
+      'about_description': {
+        'english':
+            'DA Mobile App is your smart farming companion, designed to empower Ethiopian farmers with real-time weather forecasts, AI-powered disease detection, up-to-date market prices, and a helpful chatbot. Our mission is to increase agricultural productivity and sustainability through accessible digital tools.',
+        'amharic':
+            'ዲኤ ሞባይል መተግበሪያ የኢትዮጵያ ገበሬዎችን በቅጽበታዊ የአየር ትንበያ፣ በአርቲፊሻል ኢንተሊጀንስ በሽታን መለየት፣ ወቅታዊ የገበያ ዋጋዎች እና ጠቃሚ የውይይት ረዳት በማቅረብ የሚደግፍ የእርስዎ ብልህ የግብርና ጓደኛ ነው። ተልእኳችን በተደራሽ ዲጂታል መሳሪያዎች የግብርና ምርታማነትን እና ዘላቂነትን ማሳደግ ነው።',
+        'afanOromo':
+            'App Mobayilaa DA hiriyyaa qonnaa keessan kan raajiwwan haala qilleensaa yeroo ammaa, hubannoo dhukkubaa AI, gatiwwan gabaa haaraa, fi gargaarsa haasa’aa keessan fayyadamuun qonnaanoota Itoophiyaa humneessuuf uumame. Dhimma keenya meeshaaleen dijitaalaa namni namni fayyadamuun oomisha qonnaa fi dhaabbata qonnaa ol kaasuu dha.',
+      },
+      'key_features': {
+        'english': 'Key Features',
+        'amharic': 'ቁልፍ ባህሪያት',
+        'afanOromo': 'Fayyadamaa Ijoo',
+      },
+      'feature_weather': {
+        'english': 'Smart Weather Forecasts',
+        'amharic': 'ብልህ የአየር ትንበያ',
+        'afanOromo': 'Raajiwwan Haala Qilleensaa',
+      },
+      'feature_weather_desc': {
+        'english':
+            'Get accurate, location-based forecasts to plan your farming activities.',
+        'amharic': 'የእርሻ እንቅስቃሴዎችዎን ለማቀድ ትክክለኛ እና በአካባቢ ላይ የተመሰረተ ትንበያ ያግኙ።',
+        'afanOromo':
+            'Hojiwwan qonnaa keessan karoorfachuuf raajiwwan iddoo keessan irratti hundaa’an sirrii ta’an argadhu.',
+      },
+      'feature_disease': {
+        'english': 'AI Disease Detection',
+        'amharic': 'አርቲፊሻል ኢንተሊጀንስ በሽታን መለየት',
+        'afanOromo': 'Hubannoo Dhukkubaa AI',
+      },
+      'feature_disease_desc': {
+        'english':
+            'Take a photo of your crops and instantly identify diseases with treatment suggestions.',
+        'amharic': 'የሰብልዎን ፎቶ ያንሱ እና በሽታዎችን ወዲያውኑ ከህክምና ምክሮች ጋር ይለዩ።',
+        'afanOromo':
+            'Fakkii midhaan keessanii kaasiifi dhukkuba adda baasaa fi gorsa qorichaa yeroo tokkoo argadhu.',
+      },
+      'feature_market': {
+        'english': 'Live Market Prices',
+        'amharic': 'የቀጥታ የገበያ ዋጋዎች',
+        'afanOromo': 'Gatiwwan Gabaa Yeroo Ammaa',
+      },
+      'feature_market_desc': {
+        'english':
+            'Stay updated with current prices for crops across different regions.',
+        'amharic': 'በተለያዩ ክልሎች ውስጥ ላሉ ሰብሎች ወቅታዊ ዋጋዎችን ይከታተሉ።',
+        'afanOromo':
+            'Gatiwwan ammayyaa midhaanii naannoo adda addaa keessattii argachuuf barabara hojiirra ooli.',
+      },
+      'feature_chat': {
+        'english': 'AI Farming Assistant',
+        'amharic': 'አርቲፊሻል ኢንተሊጀንስ የግብርና ረዳት',
+        'afanOromo': 'Gargaarsa Qonnaa AI',
+      },
+      'feature_chat_desc': {
+        'english':
+            'Ask questions, get advice, and receive personalized recommendations 24/7.',
+        'amharic': 'ጥያቄዎችን ይጠይቁ፣ ምክር ያግኙ እና በማንኛውም ሰዓት ለእርስዎ የተበጁ ምክሮችን ይቀበሉ።',
+        'afanOromo':
+            'Gaaffii gaafadhu, gorsa argadhu, fi yaada dhimma keessan 24/7 argadhu.',
+      },
+      'contact_support': {
+        'english': 'Contact & Support',
+        'amharic': 'አግኙን እና ድጋፍ',
+        'afanOromo': 'Bilbilaa fi Deeggarsa',
+      },
+      'change_password': {
+        'english': 'Change Password',
+        'amharic': 'የይለፍ ቃል መቀየር',
+        'afanOromo': 'Jecha Iccitii Jijjiiri',
+      },
+      'current_password': {
+        'english': 'Current Password',
+        'amharic': 'አሁን ያለው የይለፍ ቃል',
+        'afanOromo': 'Jecha Iccitii Ammaa',
+      },
+      'new_password': {
+        'english': 'New Password',
+        'amharic': 'አዲስ የይለፍ ቃል',
+        'afanOromo': 'Jecha Iccitii Haaraa',
+      },
+      'confirm_new_password': {
+        'english': 'Confirm New Password',
+        'amharic': 'አዲስ የይለፍ ቃል አረጋግጥ',
+        'afanOromo': 'Jecha Iccitii Haaraa Mirkaneessi',
+      },
+      'update_password': {
+        'english': 'Update Password',
+        'amharic': 'የይለፍ ቃል አዘምን',
+        'afanOromo': 'Jecha Iccitii Haaraa',
+      },
+      'current_password_required': {
+        'english': 'Please enter your current password',
+        'amharic': 'እባክዎ አሁን ያለውን የይለፍ ቃል ያስገቡ',
+        'afanOromo': 'Maaloo jecha icciitii ammaatti galchaa',
+      },
+      'new_password_required': {
+        'english': 'Please enter a new password',
+        'amharic': 'እባክዎ አዲስ የይለፍ ቃል ያስገቡ',
+        'afanOromo': 'Maaloo jecha icciitii haaraa galchaa',
+      },
+      'password_changed_success': {
+        'english': 'Password changed successfully',
+        'amharic': 'የይለፍ ቃል በተሳካ ሁኔታ ተቀይሯል',
+        'afanOromo': 'Jecha icciitii sirriitti jijjiirame',
+      },
+      'password_change_failed': {
+        'english': 'Failed to change password',
+        'amharic': 'የይለፍ ቃል መቀየር አልተሳካም',
+        'afanOromo': 'Jecha icciitii jijjiiruu hin dandeenye',
+      },
+      'other_settings': {
+        'english': 'Other Settings',
+        'amharic': 'ሌሎች ቅንብሮች',
+        'afanOromo': 'Sirreeffama Biroo',
+      },
+      'push_notifications': {
+        'english': 'Push Notifications',
+        'amharic': 'ግፋ ማስታወቂያዎች',
+        'afanOromo': 'Beeksisa Dhiha',
+      },
+      'privacy_settings': {
+        'english': 'Privacy Settings',
+        'amharic': 'የግላዊነት ቅንብሮች',
+        'afanOromo': 'Sirreeffama Dhugaatii',
       },
       'quick_actions': {
         'english': 'Quick Actions',
@@ -399,7 +591,8 @@ class LanguageProvider extends ChangeNotifier {
       'maize_price_increased': {
         'english': 'Maize prices increased by 2.5%',
         'amharic': 'የበቆሎ ዋጋ 2.5% ጨምሯል', // corrected from ገብስ to በቆሎ
-        'afanOromo': 'Gatiin Boqolloo 2.5% dabalate', // corrected from Garbuu to Boqolloo
+        'afanOromo':
+            'Gatiin Boqolloo 2.5% dabalate', // corrected from Garbuu to Boqolloo
       },
       'weather_update': {
         'english': 'Weather Update',
@@ -713,7 +906,8 @@ class LanguageProvider extends ChangeNotifier {
       },
       'chat_question_maize': {
         'english': 'What\'s the best time to plant maize in Ethiopia?',
-        'amharic': 'በኢትዮጵያ በቆሎ ለመትከል ምርጡ ጊዜ ምንድን ነው?', // corrected from ገብስ to በቆሎ
+        'amharic':
+            'በኢትዮጵያ በቆሎ ለመትከል ምርጡ ጊዜ ምንድን ነው?', // corrected from ገብስ to በቆሎ
         'afanOromo':
             'Itoophiyaa keessatti Boqolloo dhiiguuf yeroo gaariin yoomi?', // corrected from Garbuu to Boqolloo
       },
@@ -840,7 +1034,11 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ሁሉም አዝርቶች',
         'afanOromo': 'Qonna Hunda',
       },
-      'maize': {'english': 'Maize', 'amharic': 'በቆሎ', 'afanOromo': 'Boqolloo'},  // CORRECTED
+      'maize': {
+        'english': 'Maize',
+        'amharic': 'በቆሎ',
+        'afanOromo': 'Boqolloo',
+      }, // CORRECTED
       'all_markets': {
         'english': 'All Markets',
         'amharic': 'ሁሉም ገበያዎች',
@@ -861,11 +1059,7 @@ class LanguageProvider extends ChangeNotifier {
         'afanOromo': 'Shambaa',
       },
       'lentil': {'english': 'Lentil', 'amharic': 'ምስር', 'afanOromo': 'Misiraa'},
-      'sesame': {
-        'english': 'Sesame',
-        'amharic': 'ሰሊጥ',
-        'afanOromo': 'Selixii',
-      },
+      'sesame': {'english': 'Sesame', 'amharic': 'ሰሊጥ', 'afanOromo': 'Selixii'},
       'millet': {'english': 'Millet', 'amharic': 'ባግራ', 'afanOromo': 'Bagraa'},
       'rice': {'english': 'Rice', 'amharic': 'ሩዝ', 'afanOromo': 'Ruzii'},
       'price_high_to_low': {
@@ -1153,7 +1347,8 @@ class LanguageProvider extends ChangeNotifier {
       },
       'irrigation_reminder_message': {
         'english': 'Time to irrigate your maize field. Soil moisture is low.',
-        'amharic': 'የበቆሎ እርሻዎን ለማጠጣት ጊዜው አድርሷል። የአፈር እርጥበት ዝቅተኛ ነው።', // corrected
+        'amharic':
+            'የበቆሎ እርሻዎን ለማጠጣት ጊዜው አድርሷል። የአፈር እርጥበት ዝቅተኛ ነው።', // corrected
         'afanOromo':
             'Yeroo boqolloo keessan bishaan kennuuf. Qorraa dhoqqee xiqqaa dha.', // corrected
       },
