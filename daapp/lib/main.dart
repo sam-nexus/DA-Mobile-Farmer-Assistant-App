@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
@@ -10,17 +12,21 @@ import 'package:farmer_assistant/screens/welcome_screen.dart';
 import 'package:farmer_assistant/screens/main_app_screen.dart';
 import 'package:farmer_assistant/theme/app_theme.dart';
 import 'package:farmer_assistant/providers/weather_provider.dart';
+import 'package:farmer_assistant/services/notification_service.dart'; // add this import
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
+  // Initialize Firebase
+  await Firebase.initializeApp();
+
   // Load environment variables
   await dotenv.load(fileName: ".env");
-  
+
   final prefs = await SharedPreferences.getInstance();
   final isDarkMode = prefs.getBool('isDarkMode') ?? false;
   final languageCode = prefs.getString('language') ?? 'en';
-  
+
   // Convert language code to Language enum
   Language initialLanguage;
   switch (languageCode) {
@@ -33,15 +39,30 @@ void main() async {
     default:
       initialLanguage = Language.english;
   }
-  
+
   // Create providers
   final authProvider = AuthProvider();
   final themeProvider = ThemeProvider(isDarkMode);
   final languageProvider = LanguageProvider(initialLanguage);
-  
+
   // Initialize auth provider (loads saved user)
   await authProvider.initialize();
-  
+
+  // If the user is already logged in, register the FCM token
+  if (authProvider.isLoggedIn && authProvider.token != null) {
+    try {
+      // Request permission and get FCM token
+      final fcmToken = await FirebaseMessaging.instance.getToken();
+      if (fcmToken != null) {
+        final notificationService = NotificationService();
+        await notificationService.registerToken(fcmToken, authProvider.token!);
+      }
+    } catch (e) {
+      // Silently ignore FCM registration errors
+      debugPrint('FCM token registration failed: $e');
+    }
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -69,8 +90,6 @@ class FarmerAssistantApp extends StatelessWidget {
           darkTheme: AppTheme.darkTheme,
           themeMode: themeProvider.themeMode,
           locale: languageProvider.getLocale(),
-          // Only declare English as supported for Material components
-          // but we'll handle custom languages in our app
           supportedLocales: const [
             Locale('en', 'US'), // Only English is supported by Material
           ],
@@ -90,7 +109,7 @@ class FarmerAssistantApp extends StatelessWidget {
               if (!authProvider.isInitialized) {
                 return const SplashScreen();
               }
-              
+
               return authProvider.isLoggedIn
                   ? const MainAppScreen()
                   : const WelcomeScreen();

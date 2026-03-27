@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:farmer_assistant/utils/mock_data.dart';
+import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:farmer_assistant/services/notification_service.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -14,26 +15,77 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late List<Map<String, dynamic>> notifications;
   bool _showUnreadOnly = false;
+  final NotificationService _notificationService = NotificationService();
 
   @override
   void initState() {
     super.initState();
-    notifications = MockData.getNotifications();
+    notifications = [];
+    _loadNotifications();
   }
 
-  void _markAllAsRead(BuildContext context) {
+  Future<void> _loadNotifications() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.token == null) return;
+
+    final loaded = await _notificationService.fetchNotifications(authProvider.token!);
     setState(() {
-      for (var notification in notifications) {
-        notification['read'] = true;
-      }
+      notifications = loaded.map((n) => _parseApiNotification(n)).toList();
     });
+  }
+
+  Map<String, dynamic> _parseApiNotification(Map<String, dynamic> apiData) {
+    // Convert API format to the format expected by the UI
+    // The UI expects fields: 'id', 'title', 'message', 'time', 'read', 'type', 'icon'
+    return {
+      'id': apiData['id']?.toString(),
+      'title': apiData['title'] ?? 'Notification',
+      'message': apiData['message'] ?? '',
+      'time': DateTime.tryParse(apiData['createdAt'] ?? '') ?? DateTime.now(),
+      'read': apiData['read'] ?? false,
+      'type': apiData['type'] ?? 'info',
+      'icon': _getIconForType(apiData['type'] ?? 'info'),
+    };
+  }
+
+  IconData _getIconForType(String type) {
+    switch (type.toLowerCase()) {
+      case 'alert': return Icons.warning;
+      case 'reminder': return Icons.alarm;
+      case 'info': return Icons.info;
+      case 'success': return Icons.check_circle;
+      case 'warning': return Icons.warning_amber;
+      case 'update': return Icons.update;
+      default: return Icons.notifications;
+    }
+  }
+
+  Future<void> _markAllAsRead(BuildContext context) async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.token == null) return;
+
+    // Mark each unread notification as read
+    final unread = notifications.where((n) => !n['read']).toList();
+    for (var notification in unread) {
+      await _notificationService.markAsRead(notification['id'], authProvider.token!);
+    }
     _showSnackBar(context, 'all_notifications_marked_read');
+    await _loadNotifications(); // reload
   }
 
-  void _markAsRead(int index) {
-    setState(() {
-      notifications[index]['read'] = true;
-    });
+  Future<void> _markAsRead(int index) async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.token == null) return;
+
+    final notification = notifications[index];
+    if (notification['read']) return;
+
+    final success = await _notificationService.markAsRead(notification['id'], authProvider.token!);
+    if (success) {
+      setState(() {
+        notifications[index]['read'] = true;
+      });
+    }
   }
 
   void _toggleUnreadFilter() {
@@ -60,6 +112,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
           ElevatedButton(
             onPressed: () {
+              // In a real app, you might have a "delete all" endpoint.
+              // For now, we just clear locally.
               setState(() => notifications.clear());
               Navigator.pop(context);
             },
