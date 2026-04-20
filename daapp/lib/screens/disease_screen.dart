@@ -1,12 +1,16 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart'; // Added
-import 'dart:io'; // Added for File
+import 'package:image_picker/image_picker.dart';
+import 'package:tflite_flutter/tflite_flutter.dart' as tfl;
+import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 import 'package:farmer_assistant/utils/mock_data.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
-//import 'package:farmer_assistant/providers/auth_provider.dart';
 
 class DiseaseDetectionScreen extends StatefulWidget {
   const DiseaseDetectionScreen({super.key});
@@ -19,653 +23,125 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   int _currentStep = 0;
   bool _isAnalyzing = false;
   Map<String, dynamic>? _detectionResult;
-  XFile? _selectedImage; // Added to store selected/captured image
-  final ImagePicker _picker = ImagePicker(); // Added image picker instance
+  XFile? _selectedImage;
+  final ImagePicker _picker = ImagePicker();
+
+  // TFLite Interpreter
+  late tfl.Interpreter _interpreter;
+  bool _modelLoaded = false;
+  List<String> _labels = [];
+
+  static const int _inputSize = 224;
+  static const int _inputChannels = 3;
 
   @override
-  Widget build(BuildContext context) {
-    final languageProvider = Provider.of<LanguageProvider>(context);
-    //final authProvider = Provider.of<AuthProvider>(context);
-    final userLanguage = languageProvider.currentLanguage;
-    
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    
-    // Calculate responsive font sizes based on screen dimensions
-    double getFontSize(double baseSize) {
-      final smallestDimension = screenWidth < screenHeight ? screenWidth : screenHeight;
-      if (smallestDimension < 350) return baseSize * 0.8;
-      if (smallestDimension < 400) return baseSize * 0.9;
-      if (smallestDimension < 500) return baseSize;
-      return baseSize * 1.1;
+  void initState() {
+    super.initState();
+    _loadModel();
+  }
+
+  @override
+  void dispose() {
+    _interpreter.close();
+    super.dispose();
+  }
+
+  Future<void> _loadModel() async {
+    try {
+      final modelBytes = await rootBundle.load('assets/models/corn_detector.tflite');
+      final tempDir = await getTemporaryDirectory();
+      final modelFile = File('${tempDir.path}/corn_detector.tflite');
+      await modelFile.writeAsBytes(modelBytes.buffer.asUint8List());
+
+      _interpreter = tfl.Interpreter.fromFile(modelFile);
+
+      try {
+        final labelsRaw = await rootBundle.loadString('assets/models/labels.txt');
+        if (labelsRaw.isNotEmpty) {
+          _labels = labelsRaw.split('\n').where((l) => l.isNotEmpty).toList();
+        } else {
+          _labels = ['Blight', 'Common_Rust', 'Gray_Leaf_Spot', 'Healthy', 'Non_Corn'];
+        }
+      } catch (e) {
+        _labels = ['Blight', 'Common_Rust', 'Gray_Leaf_Spot', 'Healthy', 'Non_Corn'];
+      }
+
+      setState(() => _modelLoaded = true);
+      debugPrint('Model loaded successfully. Labels: $_labels');
+    } catch (e) {
+      debugPrint('Failed to load model: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Model load failed: $e')),
+        );
+      }
     }
-    
-    final titleFontSize = getFontSize(16);
-    final bodyFontSize = getFontSize(12);
-    final smallFontSize = getFontSize(12);
-    final largeFontSize = getFontSize(18);
-    
-    // Calculate responsive spacing
-    double getSpacing(double baseSpacing) {
-      if (screenHeight < 600) return baseSpacing * 0.7;
-      if (screenHeight < 700) return baseSpacing * 0.85;
-      if (screenHeight < 800) return baseSpacing;
-      return baseSpacing * 1.2;
-    }
-    
-    final smallSpacing = getSpacing(8);
-    final mediumSpacing = getSpacing(16);
-    final largeSpacing = getSpacing(24);
-    
-    final diseaseHistory = MockData.getDiseaseHistory();
+  }
 
-    return Scaffold(
-      backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Modern App Bar - Fixed Height
-              Container(
-                height: screenHeight * 0.15,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      AppColors.primaryGreen,
-                      AppColors.secondaryGreen,
-                    ],
-                  ),
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(20),
-                    bottomRight: Radius.circular(20),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withOpacity(0.3),
-                      blurRadius: 15,
-                      spreadRadius: 2,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: screenWidth * 0.04,
-                    vertical: 5,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _getLocalizedString('disease_detection', languageProvider),
-                                  style: TextStyle(
-                                    fontSize: largeFontSize,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                    letterSpacing: -0.3,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                SizedBox(height: smallSpacing / 2),
-                                Text(
-                                  _getLocalizedString('ai_powered_diagnosis', languageProvider),
-                                  style: TextStyle(
-                                    fontSize: bodyFontSize * 0.9,
-                                    color: Colors.white.withOpacity(0.95),
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            width: screenWidth * 0.12,
-                            height: screenWidth * 0.12,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.3),
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.camera_alt_outlined,
-                              color: Colors.white,
-                              size: screenWidth * 0.055,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+  Future<List<List<List<List<double>>>>> _preprocessImage(XFile imageFile) async {
+    final bytes = await imageFile.readAsBytes();
+    img.Image? original = img.decodeImage(bytes);
+    if (original == null) throw Exception('Failed to decode image');
 
-              // Step Indicator
-              Container(
-                margin: EdgeInsets.symmetric(
-                  horizontal: screenWidth * 0.04,
-                  vertical: mediumSpacing,
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: screenWidth * 0.03,
-                  vertical: mediumSpacing,
-                ),
-                decoration: BoxDecoration(
-                  color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildStep(
-                          step: 1,
-                          label: _getLocalizedString('capture', languageProvider),
-                          icon: Icons.camera_alt_outlined,
-                          isActive: _currentStep >= 0,
-                          screenWidth: screenWidth,
-                        ),
-                        Expanded(
-                          child: Container(
-                            height: 3,
-                            color: _currentStep >= 1 ? AppColors.primaryGreen : Colors.grey.shade300,
-                          ),
-                        ),
-                        _buildStep(
-                          step: 2,
-                          label: _getLocalizedString('analyze', languageProvider),
-                          icon: Icons.analytics_outlined,
-                          isActive: _currentStep >= 1,
-                          screenWidth: screenWidth,
-                        ),
-                        Expanded(
-                          child: Container(
-                            height: 3,
-                            color: _currentStep >= 2 ? AppColors.primaryGreen : Colors.grey.shade300,
-                          ),
-                        ),
-                        _buildStep(
-                          step: 3,
-                          label: _getLocalizedString('result', languageProvider),
-                          icon: Icons.medical_services_outlined,
-                          isActive: _currentStep >= 2,
-                          screenWidth: screenWidth,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: smallSpacing),
-                  ],
-                ),
-              ),
-
-              // Main Content based on current step
-              if (_currentStep == 0)
-                _buildCaptureStep(
-                  context,
-                  isDarkMode,
-                  screenWidth,
-                  screenHeight,
-                  languageProvider,
-                  smallSpacing,
-                  mediumSpacing,
-                  largeSpacing,
-                  bodyFontSize,
-                  titleFontSize,
-                ),
-              if (_currentStep == 1)
-                _buildAnalyzingStep(
-                  context,
-                  screenWidth,
-                  screenHeight,
-                  languageProvider,
-                  smallSpacing,
-                  mediumSpacing,
-                  largeSpacing,
-                  bodyFontSize,
-                  titleFontSize,
-                ),
-              if (_currentStep == 2 && _detectionResult != null)
-                _buildResultStep(
-                  context,
-                  isDarkMode,
-                  screenWidth,
-                  screenHeight,
-                  languageProvider,
-                  userLanguage,
-                  smallSpacing,
-                  mediumSpacing,
-                  largeSpacing,
-                  bodyFontSize,
-                  titleFontSize,
-                  smallFontSize,
-                ),
-
-              // History Section
-              Container(
-                margin: EdgeInsets.symmetric(
-                  horizontal: screenWidth * 0.04,
-                  vertical: mediumSpacing,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // History Header
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: screenWidth * 0.03,
-                        vertical: mediumSpacing,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: EdgeInsets.all(screenWidth * 0.02),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryGreen.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  Icons.history_outlined,
-                                  color: AppColors.primaryGreen,
-                                  size: screenWidth * 0.045,
-                                ),
-                              ),
-                              SizedBox(width: screenWidth * 0.025),
-                              Text(
-                                _getLocalizedString('detection_history', languageProvider),
-                                style: TextStyle(
-                                  fontSize: titleFontSize,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDarkMode ? Colors.white : Colors.black,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                          TextButton(
-                            onPressed: () {},
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: screenWidth * 0.03,
-                                vertical: smallSpacing,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              backgroundColor: AppColors.primaryGreen.withOpacity(0.1),
-                            ),
-                            child: Text(
-                              _getLocalizedString('view_all', languageProvider),
-                              style: TextStyle(
-                                fontSize: bodyFontSize * 0.9,
-                                color: AppColors.primaryGreen,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: smallSpacing),
-                    
-                    // History List
-                    Column(
-                      children: diseaseHistory.map((disease) {
-                        final localizedDiseaseName = _getLocalizedDiseaseName(
-                          disease.name, 
-                          userLanguage,
-                          languageProvider,
-                        );
-                        
-                        return Container(
-                          margin: EdgeInsets.only(bottom: smallSpacing),
-                          child: _buildHistoryCard(
-                            disease: disease,
-                            localizedName: localizedDiseaseName,
-                            isDarkMode: isDarkMode,
-                            screenWidth: screenWidth,
-                            languageProvider: languageProvider,
-                            smallSpacing: smallSpacing,
-                            mediumSpacing: mediumSpacing,
-                            bodyFontSize: bodyFontSize,
-                            smallFontSize: smallFontSize,
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Bottom padding
-              SizedBox(height: largeSpacing * 2),
-            ],
-          ),
+    final resized = img.copyResize(original, width: _inputSize, height: _inputSize);
+    final input = List.generate(
+      1,
+      (_) => List.generate(
+        _inputSize,
+        (_) => List.generate(
+          _inputSize,
+          (_) => List.generate(_inputChannels, (_) => 0.0),
         ),
       ),
     );
+
+    for (int y = 0; y < _inputSize; y++) {
+      for (int x = 0; x < _inputSize; x++) {
+        final pixel = resized.getPixel(x, y);
+        input[0][y][x][0] = pixel.r / 255.0;
+        input[0][y][x][1] = pixel.g / 255.0;
+        input[0][y][x][2] = pixel.b / 255.0;
+      }
+    }
+    return input;
   }
 
-  Widget _buildStep({
-    required int step,
-    required String label,
-    required IconData icon,
-    required bool isActive,
-    required double screenWidth,
-  }) {
-    return Container(
-      constraints: BoxConstraints(
-        maxWidth: screenWidth * 0.22,
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: screenWidth * 0.14,
-            height: screenWidth * 0.14,
-            decoration: BoxDecoration(
-              gradient: isActive 
-                ? const LinearGradient(
-                    colors: [
-                      AppColors.primaryGreen,
-                      AppColors.secondaryGreen,
-                    ],
-                  )
-                : null,
-              color: isActive ? null : Colors.grey.shade300,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              color: isActive ? Colors.white : Colors.grey.shade600,
-              size: screenWidth * 0.045,
-            ),
-          ),
-          SizedBox(height: screenWidth * 0.01),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: screenWidth * 0.032,
-              fontWeight: FontWeight.w600,
-              color: isActive ? AppColors.primaryGreen : Colors.grey.shade600,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
+  Future<Map<String, dynamic>> _predictDisease(XFile imageFile) async {
+    if (!_modelLoaded) throw Exception('Model not loaded');
+
+    final input = await _preprocessImage(imageFile);
+    final output = List.generate(1, (_) => List.filled(_labels.length, 0.0));
+
+    _interpreter.run(input, output);
+
+    final predictions = output[0];
+    int predictedIndex = 0;
+    double maxConfidence = 0.0;
+    for (int i = 0; i < predictions.length; i++) {
+      if (predictions[i] > maxConfidence) {
+        maxConfidence = predictions[i];
+        predictedIndex = i;
+      }
+    }
+
+    final confidence = maxConfidence * 100;
+    final predictedClass = _labels[predictedIndex];
+
+    return {
+      'class': predictedClass,
+      'confidence': confidence,
+      'index': predictedIndex,
+      'allScores': predictions,
+    };
   }
 
-  Widget _buildCaptureStep(
-    BuildContext context,
-    bool isDarkMode,
-    double screenWidth,
-    double screenHeight,
-    LanguageProvider languageProvider,
-    double smallSpacing,
-    double mediumSpacing,
-    double largeSpacing,
-    double bodyFontSize,
-    double titleFontSize,
-  ) {
-    return Container(
-      margin: EdgeInsets.symmetric(
-        horizontal: screenWidth * 0.04,
-        vertical: mediumSpacing,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Instruction Card
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: screenWidth * 0.04,
-              vertical: mediumSpacing,
-            ),
-            decoration: BoxDecoration(
-              color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                width: 1.5,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: screenWidth * 0.12,
-                  height: screenWidth * 0.12,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryGreen.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.info_outline,
-                    color: AppColors.primaryGreen,
-                    size: screenWidth * 0.05,
-                  ),
-                ),
-                SizedBox(width: screenWidth * 0.04),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _getLocalizedString('how_to_capture', languageProvider),
-                        style: TextStyle(
-                          fontSize: titleFontSize,
-                          fontWeight: FontWeight.w700,
-                          color: isDarkMode ? Colors.white : Colors.black,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: smallSpacing / 2),
-                      Text(
-                        _getLocalizedString('clear_close_up', languageProvider),
-                        style: TextStyle(
-                          fontSize: bodyFontSize * 0.9,
-                          color: Colors.grey.shade600,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: mediumSpacing),
-
-          // Camera Preview (shows selected image if any)
-          GestureDetector(
-            onTap: _takePhoto, // Tap to take photo (optional)
-            child: Container(
-              height: screenHeight * 0.22,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isDarkMode
-                      ? [
-                          Colors.grey.shade900,
-                          Colors.grey.shade800,
-                        ]
-                      : [
-                          Colors.white,
-                          Colors.grey.shade50,
-                        ],
-                ),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade200,
-                  width: 2,
-                ),
-              ),
-              child: _selectedImage == null
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: screenWidth * 0.2,
-                          height: screenWidth * 0.2,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                AppColors.primaryGreen,
-                                AppColors.secondaryGreen,
-                              ],
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.photo_camera_outlined,
-                            color: Colors.white,
-                            size: screenWidth * 0.08,
-                          ),
-                        ),
-                        SizedBox(height: mediumSpacing),
-                        Text(
-                          _getLocalizedString('tap_to_capture', languageProvider),
-                          style: TextStyle(
-                            fontSize: bodyFontSize,
-                            color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    )
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Image.file(
-                        File(_selectedImage!.path),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: double.infinity,
-                      ),
-                    ),
-            ),
-          ),
-          SizedBox(height: largeSpacing),
-
-          // Action Buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickImageFromGallery, // Updated
-                  icon: Icon(
-                    Icons.photo_library_outlined,
-                    size: screenWidth * 0.045,
-                    color: AppColors.primaryGreen,
-                  ),
-                  label: Text(
-                    _getLocalizedString('gallery', languageProvider),
-                    style: TextStyle(
-                      fontSize: bodyFontSize,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.symmetric(
-                      vertical: mediumSpacing,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    side: BorderSide(
-                      color: AppColors.primaryGreen,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(width: screenWidth * 0.04),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _takePhoto, // Updated
-                  icon: Icon(
-                    Icons.camera_alt_outlined,
-                    size: screenWidth * 0.045,
-                  ),
-                  label: Text(
-                    _getLocalizedString('camera', languageProvider),
-                    style: TextStyle(
-                      fontSize: bodyFontSize,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.symmetric(
-                      vertical: mediumSpacing,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // New methods for image picking
+  // --- Image picking methods ---
   Future<void> _pickImageFromGallery() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
       if (image != null) {
-        setState(() {
-          _selectedImage = image;
-        });
-        _startAnalysis();
+        setState(() => _selectedImage = image);
+        await _startAnalysis();
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -678,10 +154,8 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.camera);
       if (image != null) {
-        setState(() {
-          _selectedImage = image;
-        });
-        _startAnalysis();
+        setState(() => _selectedImage = image);
+        await _startAnalysis();
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -690,753 +164,487 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     }
   }
 
-  void _startAnalysis() {
+  Future<void> _startAnalysis() async {
+    if (_selectedImage == null) return;
+
     setState(() {
       _currentStep = 1;
       _isAnalyzing = true;
     });
 
-    // Simulate analysis (same as before)
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
-        setState(() {
-          _isAnalyzing = false;
-          _currentStep = 2;
-          _detectionResult = {
-            'name': 'Maize Leaf Blight',
-            'localizedName': _getLocalizedDiseaseName(
-              'Maize Leaf Blight',
-              Provider.of<LanguageProvider>(context, listen: false).currentLanguage,
-              Provider.of<LanguageProvider>(context, listen: false),
-            ),
-            'confidence': 92.5,
-            'description': _getLocalizedString('blight_description', Provider.of<LanguageProvider>(context, listen: false)),
-            'treatment': _getLocalizedString('blight_treatment', Provider.of<LanguageProvider>(context, listen: false)),
-            'severity': _getLocalizedString('high_risk', Provider.of<LanguageProvider>(context, listen: false)),
-            'severityColor': Colors.red,
-          };
-        });
-      }
+    try {
+      final prediction = await _predictDisease(_selectedImage!);
+      debugPrint('=== Prediction ===');
+      debugPrint('Class: ${prediction['class']}');
+      debugPrint('Confidence: ${prediction['confidence'].toStringAsFixed(2)}%');
+
+      setState(() {
+        _isAnalyzing = false;
+        _currentStep = 2;
+        _detectionResult = {
+          'name': prediction['class'],
+          'confidence': prediction['confidence'],
+          'info': _getDiseaseInfo(prediction['class']),
+        };
+      });
+    } catch (e) {
+      debugPrint('Prediction error: $e');
+      setState(() {
+        _isAnalyzing = false;
+        _currentStep = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Prediction failed: $e')),
+      );
+    }
+  }
+
+  void _resetDetection() {
+    setState(() {
+      _currentStep = 0;
+      _detectionResult = null;
+      _selectedImage = null;
+      _isAnalyzing = false;
     });
   }
 
-  // All remaining methods unchanged
-  Widget _buildAnalyzingStep(
-    BuildContext context,
-    double screenWidth,
-    double screenHeight,
-    LanguageProvider languageProvider,
-    double smallSpacing,
-    double mediumSpacing,
-    double largeSpacing,
-    double bodyFontSize,
-    double titleFontSize,
-  ) {
-    return Container(
-      height: screenHeight * 0.5,
-      padding: EdgeInsets.symmetric(
-        horizontal: screenWidth * 0.04,
-        vertical: largeSpacing,
+  void _askChatbot() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Chatbot feature coming soon!'),
+        backgroundColor: AppColors.primaryGreen,
       ),
+    );
+  }
+
+  // Multilingual disease info (unchanged, returns detailed strings with line breaks)
+  Map<String, dynamic> _getDiseaseInfo(String disease) {
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+    final lang = languageProvider.currentLanguage;
+    final isAmharic = lang == Language.amharic;
+    final isOromo = lang == Language.afanOromo;
+
+    String tr(Map<String, String> texts) {
+      if (isAmharic) return texts['am']!;
+      if (isOromo) return texts['om']!;
+      return texts['en']!;
+    }
+
+    if (disease.toLowerCase() == 'blight') {
+      return {
+        'description': tr({
+          'en': 'Northern corn leaf blight causes long, elliptical, grayish-green or tan lesions on leaves. It spreads rapidly in humid conditions and can significantly reduce yield if left untreated. Early detection is crucial for effective management.',
+          'am': 'የሰሜን በቆሎ ቅጠል በሽታ ረጅም፣ ሞላላ፣ ግራጫ-አረንጓዴ ወይም ቡናማ ቀለም ያላቸው ቁስሎች በቅጠሎች ላይ ያስከትላል። እርጥብ በሆነ አካባቢ በፍጥነት ይሰራጫል እና ህክምና ካልተደረገለት ምርትን በእጅጉ ይቀንሳል። ቀደም ብሎ መለየት ውጤታማ አያያዝ ለማድረግ ወሳኝ ነው።',
+          'om': 'Dhukkuba baalaa boqolloo kaabaatiif baalota irratti madaa dheeraa, baqaqaa, bifa daaraa-magariisa ykn daaraa ta’e uuma. Haala jiidhaa keessatti ariitiif babal’ata, yoo ilaalama baate oomisha baay’ee hir’isa. Addabasa yeroo dafuu to’annaa bu’aa qabeessaaf murteessaadha.',
+        }),
+        'treatment': tr({
+          'en': '1. Apply fungicides containing azoxystrobin, pyraclostrobin, or propiconazole.\n2. Remove and destroy infected plant debris.\n3. Use resistant hybrid varieties.\n4. Practice crop rotation (avoid corn for 2 years).\n5. Ensure good air circulation by proper spacing.\n6. Apply preventive sprays when conditions favor disease development.',
+          'am': '1. አዞክስስትሮቢን፣ ፒራክሎስትሮቢን ወይም ፕሮፒኮናዞል የያዙ ፈንገስ ኬሚካሎችን ይጠቀሙ።\n2. የተበከሉ ተክል ቅሪቶችን አስወግደው ያጥፉ።\n3. ተከላካይ ድብልቅ ዝርያዎችን ይጠቀሙ።\n4. አዝርትን ያሽከርክሩ (ለ2 ዓመት በቆሎ አይትክሉ)።\n5. ተገቢ ርቀት በመጠበቅ ጥሩ የአየር ዝውውር ያረጋግጡ።\n6. በሽታውን በሚደግፉ ሁኔታዎች መከላከያ መርጫዎችን ይጠቀሙ።',
+          'om': '1. Faangasayidii azoxystrobin, pyraclostrobin, ykn propiconazole qabu fayyadami.\n2. Caccabaa qonna dhukkubaan jiran kaasiifi barbadeessi.\n3. Gosoota hibridii of irratti of qabu fayyadami.\n4. Qonna jijjiiri (boqolloo waggaa 2 hin dhiigin).\n5. Fageenya sirrii tursiisuun naannoo qilleensaa gaarii taasisu.\n6. Yeroo haalli dhukkubaaf mijaawu faangasayidii ittisa fayyadami.',
+        }),
+        'prevention': tr({
+          'en': '• Plant resistant corn varieties.\n• Rotate crops with non-host plants (soybean, wheat).\n• Remove crop residues after harvest.\n• Avoid overhead irrigation in humid conditions.\n• Apply preventive fungicides during early disease stages.\n• Monitor fields regularly, especially during wet weather.',
+          'am': '• ተከላካይ የበቆሎ ዝርያዎችን ይትከሉ።\n• ከማያስተናግዱ እፅዋት (አኩሪ አተር፣ ስንዴ) ጋር አዝርትን ያሽከርክሩ።\n• ከመከር በኋላ የሰብል ቅሪቶችን ያስወግዱ።\n• እርጥብ በሆነ አካባቢ ከላይ ውሃ ማጠጣትን ያስወግዱ።\n• በመጀመሪያ የበሽታ ደረጃዎች መከላከያ ፈንገስ ኬሚካሎችን ይጠቀሙ።\n• በተለይም እርጥብ በሆነ የአየር ሁኔታ እርሻዎችን በየጊዜው ይቆጣጠሩ።',
+          'om': '• Gosoota boqolloo of irratti of qabu dhiigaa.\n• Qonna waliin biqiltoota ala (soybean, qamadi) jijjiiri.\n• Booda oomishaa caccabaa qonnaa kaasi.\n• Haala jiidhaa keessatti obaasaa irraa fagaadhu.\n• Faangasayidii ittisa yeroo jalqaba dhukkubaa fayyadami.\n• Keessattuu yeroo qilleensi jiidhaa ta’u lafa yeroo yeroo qoradhu.',
+        }),
+        'severity': 'High Risk',
+        'color': Colors.red,
+      };
+    }
+
+    if (disease.toLowerCase() == 'healthy') {
+      return {
+        'description': tr({
+          'en': 'Your corn plant appears healthy! No visible signs of disease were detected. Continue good agricultural practices to maintain plant health and prevent future infections.',
+          'am': 'የእርስዎ በቆሎ ተክል ጤናማ ይመስላል! ምንም የሚታዩ የበሽታ ምልክቶች አልተገኙም። የእፅዋትን ጤንነት ለመጠበቅ እና ወደፊት የሚከሰቱ በሽታዎችን ለመከላከል ጥሩ የግብርና ልምዶችን ይቀጥሉ።',
+          'om': 'Biqiltuun boqolloo keessan fayyaa qaba! Mallattoon dhukkubaa mul’atu hin argamne. Fayyaa biqilchaa tursiisuuf dhukkuboota fuulduraa ittisuf hojiwwan qonnaa gaarii itti fufaa.',
+        }),
+        'treatment': tr({
+          'en': 'No treatment needed. Maintain regular monitoring, proper irrigation, balanced fertilization, and weed control to keep your crops healthy.',
+          'am': 'ምንም ህክምና አያስፈልግም። ሰብሎችዎን ጤናማ ለማድረግ መደበኛ ክትትል፣ ተገቢ መስኖ፣ ሚዛናዊ ማዳበሪያ እና አረም መቆጣጠርን ይቀጥሉ።',
+          'om': 'Qorichi hin barbaachisu. Midhaan keessan fayyaa taasisuuf ilaalcha yeroo yeroo, obaasaa sirrii, xiixii madaalamaa, fi to’annaa aramaa itti fufaa.',
+        }),
+        'prevention': tr({
+          'en': '• Continue regular scouting for early detection.\n• Maintain proper plant spacing.\n• Use balanced fertilizers.\n• Practice crop rotation.\n• Keep field clean of weeds.\n• Ensure good drainage during rainy seasons.',
+          'am': '• ቀደም ብሎ ለመለየት መደበኛ ምርመራ ይቀጥሉ።\n• ተገቢ የእፅዋት ክፍተት ይጠብቁ።\n• ሚዛናዊ ማዳበሪያዎችን ይጠቀሙ።\n• አዝርትን ያሽከርክሩ።\n• እርሻን ከአረም ነጻ ያድርጉ።\n• በዝናብ ወቅት ጥሩ የውሃ ፍሳሽ ያረጋግጡ።',
+          'om': '• Addabasa yeroo dafuuf qorannoo yeroo yeroo itti fufaa.\n• Fageenya biqilchaa sirrii tursiisi.\n• Xiixii madaalamaa fayyadami.\n• Qonna jijjiiri.\n• Lafti aramaa irraa qulqulluu taasisu.\n• Yeroo roobaa keessatti bishaan baafannaa gaarii taasisu.',
+        }),
+        'severity': 'No Risk',
+        'color': Colors.green,
+      };
+    }
+
+    if (disease.toLowerCase() == 'non_corn') {
+      return {
+        'description': tr({
+          'en': 'The image you uploaded does not appear to be a corn plant. For accurate disease detection, please capture a clear, close-up photo of a corn leaf (preferably showing the entire leaf or a suspicious area).',
+          'am': 'የሰቀሉት ምስል የበቆሎ ተክል አይመስልም። ትክክለኛ በሽታን ለመለየት እባክዎ ግልጽ የበቆሎ ቅጠል ፎቶ ያንሱ (ሙሉ ቅጠል ወይም የተጠረጠረ ቦታ ቢመረጥ ጥሩ ነው)።',
+          'om': 'Sawwan baafame biqiltuu boqolloo fakkaata. Qorannoo dhukkubaa sirrii ta’eef, maaloo fakkii ifaa, dhihoo baala boqolloo (baala guutuu ykn bakka shakkisiisaa ta’e agarsiisu) kaasi.',
+        }),
+        'treatment': tr({
+          'en': 'No treatment applicable. Please retake the photo focusing on a corn leaf. Ensure good lighting and a steady hand for best results.',
+          'am': 'ምንም ህክምና አይተገበርም። እባክዎ በበቆሎ ቅጠል ላይ በማተኮር ፎቶ እንደገና ያንሱ። ለተሻለ ውጤት ጥሩ ብርሃን እና የተረጋጋ እጅ ይኑርዎት።',
+          'om': 'Qorichi hin fayyadu. Maaloo irra deebi’ee boqolloo irratti xiyyeeffachuun fakkii kaasi. Bu’aa gaariif ifa gaarii fi harka tasgabbaa’aa qabaadhu.',
+        }),
+        'prevention': tr({
+          'en': 'Ensure you are photographing a corn plant. For best results, take photos in natural light, at a close distance (10–20 cm), and focus on the leaf surface. Avoid shadows and blurry images.',
+          'am': 'የበቆሎ ተክልን ፎቶግራፍ ማንሳትዎን ያረጋግጡ። ለተሻለ ውጤት ፎቶዎችን በተፈጥሮ ብርሃን፣ በቅርብ ርቀት (10–20 ሴ.ሜ) እና በቅጠሉ ላይ በማተኮር ያንሱ። ጥላ እና ደብዛዛ ምስሎችን ያስወግዱ።',
+          'om': 'Mirkaneessi akka biqiltuu boqolloo suduffachaa jirtu. Bu’aa gaariif, fakkii ifa uumamaa keessatti, fageenya dhihoo (10–20 cm) irraa, baala irratti xiyyeeffachuun kaasi. Gaaddisa fi fakkii ifa hin qabne irraa fagaadhu.',
+        }),
+        'severity': 'Not Applicable',
+        'color': Colors.grey,
+      };
+    }
+
+    // Fallback
+    return {
+      'description': tr({
+        'en': 'Unknown disease. Please consult a local agricultural expert for proper diagnosis and treatment recommendations.',
+        'am': 'ያልታወቀ በሽታ። እባክዎ ትክክለኛ ምርመራ እና ህክምና ምክሮችን ለማግኘት የአካባቢዎ ግብርና ባለሙያ ያማክሩ።',
+        'om': 'Dhukkubi hin beekamne. Maaloo qorannoo sirrii fi gorsa qorichaa argachuuf ogessa qonna naannoo keessanii mariistaa.',
+      }),
+      'treatment': tr({
+        'en': 'No specific recommendation available. Consider showing the sample to an expert or using a laboratory test.',
+        'am': 'ምንም የተወሰነ ምክር የለም። ናሙናውን ለባለሙያ ማሳየት ወይም የላብራቶሪ ምርመራ መጠቀም ያስቡበት።',
+        'om': 'Gorsa addaa hin jiru. Fakkeenya ogessaatti agarsiisuu ykn qorannoo labooratorii fayyadamuu yaadi.',
+      }),
+      'prevention': tr({
+        'en': 'Practice good field sanitation, crop rotation, and use certified disease-free seeds. Monitor fields regularly for early signs.',
+        'am': 'ጥሩ የእርሻ ንጽህና፣ አዝርት መተካት እና ከበሽታ ነጻ የሆኑ ዘሮችን ይጠቀሙ። ቀደምት ምልክቶችን ለማየት እርሻዎችን በየጊዜው ይቆጣጠሩ።',
+        'om': 'Qulqullina lafaa, qonna jijjiiruu, fi sanyii dhukkubaa hin qabne fayyadami. Mallattoo jalqabaa argachuuf lafa yeroo yeroo qoradhu.',
+      }),
+      'severity': 'Unknown',
+      'color': Colors.blueGrey,
+    };
+  }
+
+  // ===================== UI BUILD METHODS =====================
+  @override
+  Widget build(BuildContext context) {
+    final languageProvider = Provider.of<LanguageProvider>(context);
+    final userLanguage = languageProvider.currentLanguage;
+    final theme = Theme.of(context);
+    final isDarkMode = theme.brightness == Brightness.dark;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    double getFontSize(double base) => base * (screenWidth < 400 ? 0.85 : 1.0);
+    double getSpacing(double base) => base * (screenHeight < 700 ? 0.8 : 1.0);
+    final titleFontSize = getFontSize(18);
+    final bodyFontSize = getFontSize(14);
+    final smallFontSize = getFontSize(12);
+    final mediumSpacing = getSpacing(16);
+    final largeSpacing = getSpacing(24);
+
+    return Scaffold(
+      backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Top card with background image (detect.jpg) similar to weather card
+              Container(
+                margin: EdgeInsets.all(screenWidth * 0.04),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, 4)),
+                  ],
+                  image: DecorationImage(
+                    image: AssetImage('assets/images/detect.jpg'),
+                    fit: BoxFit.cover,
+                    colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.4), BlendMode.darken),
+                  ),
+                ),
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05, vertical: screenHeight * 0.03),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _getLocalizedString('disease_detection', languageProvider),
+                        style: TextStyle(
+                          fontSize: titleFontSize + 6,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _getLocalizedString('ai_powered_diagnosis', languageProvider),
+                        style: TextStyle(
+                          fontSize: bodyFontSize,
+                          color: Colors.white.withOpacity(0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Step indicator (improved)
+              if (_currentStep == 0 || _currentStep == 1)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: mediumSpacing, vertical: mediumSpacing),
+                  child: Row(
+                    children: [
+                      _stepCircle(1, _currentStep >= 0, languageProvider),
+                      Expanded(child: Container(height: 2, color: _currentStep >= 1 ? AppColors.primaryGreen : Colors.grey.shade300)),
+                      _stepCircle(2, _currentStep >= 1, languageProvider),
+                      Expanded(child: Container(height: 2, color: _currentStep >= 2 ? AppColors.primaryGreen : Colors.grey.shade300)),
+                      _stepCircle(3, _currentStep >= 2, languageProvider),
+                    ],
+                  ),
+                ),
+              // Content
+              if (_currentStep == 0) _buildCaptureStep(context, isDarkMode, screenWidth, screenHeight, languageProvider),
+              if (_currentStep == 1) _buildAnalyzingStep(context, screenWidth, screenHeight, languageProvider),
+              if (_currentStep == 2 && _detectionResult != null) _buildResultStep(context, isDarkMode, screenWidth, screenHeight, languageProvider, userLanguage),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepCircle(int step, bool active, LanguageProvider lp) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: active ? AppColors.primaryGreen : Colors.grey.shade300,
+        border: active ? null : Border.all(color: Colors.grey.shade400),
+      ),
+      child: Center(
+        child: Text(
+          step.toString(),
+          style: TextStyle(color: active ? Colors.white : Colors.grey.shade600, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCaptureStep(BuildContext context, bool isDarkMode, double width, double height, LanguageProvider lp) {
+    return Padding(
+      padding: EdgeInsets.all(16.0),
+      child: Column(
+        children: [
+          Container(
+            padding: EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDarkMode ? Colors.grey.shade800 : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.photo_camera_outlined, size: 48, color: AppColors.primaryGreen),
+                const SizedBox(height: 16),
+                Text(_getLocalizedString('how_to_capture', lp), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Text(_getLocalizedString('clear_close_up', lp), style: TextStyle(color: Colors.grey.shade600), textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+          const SizedBox(height: 30),
+          GestureDetector(
+            onTap: _takePhoto,
+            child: Container(
+              height: height * 0.25,
+              decoration: BoxDecoration(
+                color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: _selectedImage == null
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add_a_photo, size: 40, color: Colors.grey.shade500),
+                          const SizedBox(height: 8),
+                          Text(_getLocalizedString('tap_to_capture', lp), style: TextStyle(color: Colors.grey.shade600)),
+                        ],
+                      ),
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.file(File(_selectedImage!.path), fit: BoxFit.cover, width: double.infinity, height: double.infinity),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 30),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickImageFromGallery,
+                  icon: Icon(Icons.photo_library),
+                  label: Text(_getLocalizedString('gallery', lp)),
+                  style: OutlinedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _takePhoto,
+                  icon: Icon(Icons.camera_alt),
+                  label: Text(_getLocalizedString('camera', lp)),
+                  style: ElevatedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnalyzingStep(BuildContext context, double width, double height, LanguageProvider lp) {
+    return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          SizedBox(height: height * 0.1),
+          const CircularProgressIndicator(strokeWidth: 5),
+          const SizedBox(height: 30),
+          Text(_getLocalizedString('analyzing_image', lp), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 10),
+          Text(_getLocalizedString('examining_leaf', lp), style: TextStyle(color: Colors.grey.shade600)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultStep(BuildContext context, bool isDarkMode, double width, double height, LanguageProvider lp, Language userLang) {
+    final diseaseName = _detectionResult!['name'];
+    final confidence = _detectionResult!['confidence'];
+    final info = _detectionResult!['info'] as Map<String, dynamic>;
+    final severityColor = info['color'] as Color;
+    final imageFile = _selectedImage;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Image and disease name row (improved)
           Container(
-            width: screenWidth * 0.32,
-            height: screenWidth * 0.32,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.primaryGreen.withOpacity(0.1),
-                  AppColors.primaryGreen.withOpacity(0.3),
-                ],
-              ),
+              color: isDarkMode ? Colors.grey.shade800 : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)],
             ),
-            child: Stack(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_isAnalyzing)
-                  Positioned.fill(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 6,
-                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.primaryGreen),
-                    ),
-                  ),
-                Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 500),
-                    child: _isAnalyzing
-                        ? Icon(
-                            Icons.search,
-                            key: const ValueKey('search'),
-                            size: screenWidth * 0.12,
-                            color: AppColors.primaryGreen,
-                          )
-                        : Icon(
-                            Icons.check_circle,
-                            key: const ValueKey('check'),
-                            size: screenWidth * 0.12,
-                            color: Colors.green.shade500,
-                          ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: imageFile != null
+                      ? Image.file(File(imageFile.path), width: 80, height: 80, fit: BoxFit.cover)
+                      : Container(width: 80, height: 80, color: Colors.grey.shade200),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _getLocalizedDiseaseName(diseaseName, userLang, lp),
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Chip(
+                        label: Text('${confidence.toStringAsFixed(1)}% confidence', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        backgroundColor: severityColor,
+                        padding: EdgeInsets.zero,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(info['severity'], style: TextStyle(color: severityColor, fontWeight: FontWeight.w500)),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: largeSpacing),
-          
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: _isAnalyzing
-                ? Column(
-                    key: const ValueKey('analyzing'),
-                    children: [
-                      Text(
-                        _getLocalizedString('analyzing_image', languageProvider),
-                        style: TextStyle(
-                          fontSize: titleFontSize,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.black87,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: mediumSpacing),
-                      Text(
-                        _getLocalizedString('examining_leaf', languageProvider),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: bodyFontSize,
-                          color: Colors.grey.shade600,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  )
-                : Column(
-                    key: const ValueKey('complete'),
-                    children: [
-                      Text(
-                        _getLocalizedString('analysis_complete', languageProvider),
-                        style: TextStyle(
-                          fontSize: titleFontSize,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.green.shade700,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: mediumSpacing),
-                      Text(
-                        _getLocalizedString('disease_detected', languageProvider),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: bodyFontSize,
-                          color: Colors.grey.shade600,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
+          const SizedBox(height: 24),
+          // Detailed Description card
+          _infoCard(Icons.description_outlined, _getLocalizedString('description', lp), info['description'], isDarkMode),
+          const SizedBox(height: 16),
+          // Detailed Treatment card
+          _infoCard(Icons.medical_services_outlined, _getLocalizedString('recommended_treatment', lp), info['treatment'], isDarkMode),
+          const SizedBox(height: 16),
+          // Prevention Tips card
+          _infoCard(Icons.health_and_safety_outlined, _getLocalizedString('prevention_tips', lp), info['prevention'], isDarkMode),
+          const SizedBox(height: 24),
+          // Buttons
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _resetDetection,
+                  icon: Icon(Icons.camera_alt),
+                  label: Text(_getLocalizedString('another_detection', lp)),
+                  style: OutlinedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _askChatbot,
+                  icon: Icon(Icons.chat_bubble_outline),
+                  label: Text(_getLocalizedString('ask_chatbot', lp)),
+                  style: ElevatedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+            ],
           ),
-          SizedBox(height: largeSpacing),
-          
-          if (!_isAnalyzing)
-            SizedBox(
-              width: screenWidth * 0.6,
-              child: ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    _currentStep = 2;
-                  });
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: screenWidth * 0.06,
-                    vertical: mediumSpacing,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _getLocalizedString('view_results', languageProvider),
-                      style: TextStyle(
-                        fontSize: bodyFontSize,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(width: screenWidth * 0.02),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: screenWidth * 0.04,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (_isAnalyzing)
-            Text(
-              _getLocalizedString('please_wait', languageProvider),
-              style: TextStyle(
-                fontSize: bodyFontSize * 0.9,
-                color: Colors.grey.shade500,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
         ],
       ),
     );
   }
 
-  Widget _buildResultStep(
-    BuildContext context,
-    bool isDarkMode,
-    double screenWidth,
-    double screenHeight,
-    LanguageProvider languageProvider,
-    Language userLanguage,
-    double smallSpacing,
-    double mediumSpacing,
-    double largeSpacing,
-    double bodyFontSize,
-    double titleFontSize,
-    double smallFontSize,
-  ) {
-    final localizedDiseaseName = _getLocalizedDiseaseName(
-      _detectionResult!['name'], 
-      userLanguage,
-      languageProvider,
-    );
-
+  Widget _infoCard(IconData icon, String title, String content, bool isDarkMode) {
+    // Split content by line breaks to handle bullet lists
+    final List<String> paragraphs = content.split('\n');
     return Container(
-      margin: EdgeInsets.only(
-        top: mediumSpacing,
-        left: screenWidth * 0.04,
-        right: screenWidth * 0.04,
-        bottom: mediumSpacing,
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDarkMode ? Colors.grey.shade800 : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade200),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8)],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Main Result Card
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  _detectionResult!['severityColor'].withOpacity(0.15),
-                  _detectionResult!['severityColor'].withOpacity(0.05),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _detectionResult!['severityColor'].withOpacity(0.3),
-                width: 2,
-              ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(mediumSpacing * 1.5),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              localizedDiseaseName,
-                              style: TextStyle(
-                                fontSize: titleFontSize * 1.2,
-                                fontWeight: FontWeight.w800,
-                                color: isDarkMode ? Colors.white : Colors.black87,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            SizedBox(height: smallSpacing),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: mediumSpacing,
-                                vertical: smallSpacing / 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _detectionResult!['severityColor'].withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _detectionResult!['severity'],
-                                style: TextStyle(
-                                  color: _detectionResult!['severityColor'],
-                                  fontSize: bodyFontSize,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: mediumSpacing),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: mediumSpacing,
-                          vertical: smallSpacing,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: _detectionResult!['confidence'] >= 90
-                                ? [Colors.green.shade500, Colors.green.shade700]
-                                : _detectionResult!['confidence'] >= 70
-                                    ? [Colors.orange.shade500, Colors.orange.shade700]
-                                    : [Colors.red.shade500, Colors.red.shade700],
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${_detectionResult!['confidence'].toStringAsFixed(1)}%',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: titleFontSize,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              _getLocalizedString('confidence', languageProvider),
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.9),
-                                fontSize: smallFontSize,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: largeSpacing),
-                  
-                  // Description
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(mediumSpacing),
-                    decoration: BoxDecoration(
-                      color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                        width: 1,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _getLocalizedString('description', languageProvider),
-                          style: TextStyle(
-                            fontSize: titleFontSize,
-                            fontWeight: FontWeight.w700,
-                            color: isDarkMode ? Colors.white : Colors.black87,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        SizedBox(height: smallSpacing),
-                        Text(
-                          _detectionResult!['description'],
-                          style: TextStyle(
-                            fontSize: bodyFontSize,
-                            color: isDarkMode ? Colors.grey.shade300 : Colors.grey.shade700,
-                          ),
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: largeSpacing),
-                  
-                  // Treatment
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(mediumSpacing),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryGreen.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.primaryGreen.withOpacity(0.2),
-                        width: 1,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _getLocalizedString('recommended_treatment', languageProvider),
-                          style: TextStyle(
-                            fontSize: titleFontSize,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryGreen,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        SizedBox(height: smallSpacing),
-                        Text(
-                          _detectionResult!['treatment'],
-                          style: TextStyle(
-                            fontSize: bodyFontSize,
-                            color: isDarkMode ? Colors.grey.shade300 : Colors.grey.shade700,
-                          ),
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: largeSpacing),
-                  
-                  // Action Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {},
-                          icon: Icon(
-                            Icons.save_outlined,
-                            size: screenWidth * 0.045,
-                            color: AppColors.primaryGreen,
-                          ),
-                          label: Text(
-                            _getLocalizedString('save_report', languageProvider),
-                            style: TextStyle(
-                              fontSize: bodyFontSize,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: EdgeInsets.symmetric(
-                              vertical: mediumSpacing,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            side: BorderSide(
-                              color: AppColors.primaryGreen,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: screenWidth * 0.03),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {},
-                          icon: Icon(
-                            Icons.support_agent_outlined,
-                            size: screenWidth * 0.045,
-                          ),
-                          label: Text(
-                            _getLocalizedString('expert_help', languageProvider),
-                            style: TextStyle(
-                              fontSize: bodyFontSize,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryGreen,
-                            foregroundColor: Colors.white,
-                            padding: EdgeInsets.symmetric(
-                              vertical: mediumSpacing,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          Row(
+            children: [
+              Icon(icon, size: 22, color: AppColors.primaryGreen),
+              const SizedBox(width: 8),
+              Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ],
           ),
-          SizedBox(height: largeSpacing),
-          
-          // Prevention Tips
-          Container(
-            decoration: BoxDecoration(
-              color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-                width: 1.5,
-              ),
+          const SizedBox(height: 12),
+          ...paragraphs.map((para) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              para.trim(),
+              style: TextStyle(height: 1.5, color: isDarkMode ? Colors.white70 : Colors.grey.shade800),
             ),
-            child: Padding(
-              padding: EdgeInsets.all(mediumSpacing * 1.5),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    _getLocalizedString('prevention_tips', languageProvider),
-                    style: TextStyle(
-                      fontSize: titleFontSize,
-                      fontWeight: FontWeight.w700,
-                      color: isDarkMode ? Colors.white : Colors.black87,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: mediumSpacing),
-                  
-                  Column(
-                    children: [
-                      _getLocalizedString('plant_resistant_varieties', languageProvider),
-                      _getLocalizedString('maintain_proper_spacing', languageProvider),
-                      _getLocalizedString('rotate_crops_regularly', languageProvider),
-                    ].map((tip) => Container(
-                      padding: EdgeInsets.symmetric(vertical: smallSpacing),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.check,
-                            color: AppColors.primaryGreen,
-                            size: screenWidth * 0.04,
-                          ),
-                          SizedBox(width: screenWidth * 0.03),
-                          Expanded(
-                            child: Text(
-                              tip,
-                              style: TextStyle(
-                                fontSize: bodyFontSize,
-                                color: isDarkMode ? Colors.grey.shade300 : Colors.grey.shade700,
-                              ),
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )).toList(),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          )),
         ],
       ),
     );
   }
 
-  Widget _buildHistoryCard({
-    required dynamic disease,
-    required String localizedName,
-    required bool isDarkMode,
-    required double screenWidth,
-    required LanguageProvider languageProvider,
-    required double smallSpacing,
-    required double mediumSpacing,
-    required double bodyFontSize,
-    required double smallFontSize,
-  }) {
-    final severityColor = disease.severityColor ?? Colors.orange;
-    final confidence = disease.confidence ?? 0;
-    // Get the current date for history display
-    final DateTime currentDate = DateTime.now();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-          width: 1.5,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(mediumSpacing),
-        child: Row(
-          children: [
-            Container(
-              width: screenWidth * 0.14,
-              height: screenWidth * 0.14,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    severityColor.withOpacity(0.2),
-                    severityColor.withOpacity(0.1),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: severityColor.withOpacity(0.3),
-                  width: 1.5,
-                ),
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.warning_amber_rounded,
-                  color: severityColor,
-                  size: screenWidth * 0.06,
-                ),
-              ),
-            ),
-            SizedBox(width: mediumSpacing),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    localizedName,
-                    style: TextStyle(
-                      fontSize: bodyFontSize,
-                      fontWeight: FontWeight.w700,
-                      color: isDarkMode ? Colors.white : Colors.black87,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: smallSpacing),
-                  Row(
-                    children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: mediumSpacing * 0.7,
-                          vertical: smallSpacing / 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: severityColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$confidence% ${_getLocalizedString('confidence', languageProvider)}',
-                          style: TextStyle(
-                            fontSize: smallFontSize,
-                            color: severityColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      SizedBox(width: mediumSpacing),
-                      Expanded(
-                        child: Text(
-                          _formatDate(currentDate, languageProvider),
-                          style: TextStyle(
-                            fontSize: smallFontSize,
-                            color: Colors.grey.shade500,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Helper methods for localization
-  String _getLocalizedString(String key, LanguageProvider languageProvider) {
-    return languageProvider.getLocalizedString(key);
-  }
-
-  String _getLocalizedDiseaseName(
-    String diseaseName, 
-    Language language,
-    LanguageProvider languageProvider,
-  ) {
-    final diseaseMap = {
-      'Maize Leaf Blight': {
-        'english': 'Maize Leaf Blight',
-        'amharic': 'የገብስ ቅጠል ችግር',
-        'afanOromo': 'Booqqee Dhukkuba Baalaa'
-      },
-      'Wheat Rust': {
-        'english': 'Wheat Rust',
-        'amharic': 'የስንዴ ሮስት',
-        'afanOromo': 'Qamadiin Dhukkuba'
-      },
-      'Teff Smut': {
-        'english': 'Teff Smut',
-        'amharic': 'የጤፍ ችግር',
-        'afanOromo': 'Xaafii Dhukkuba'
-      },
-      'Coffee Berry Disease': {
-        'english': 'Coffee Berry Disease',
-        'amharic': 'የቡና ብርሃን ችግር',
-        'afanOromo': 'Buna Dhukkuba'
-      },
-    };
-
-    if (diseaseMap.containsKey(diseaseName)) {
-      switch (language) {
-        case Language.english:
-          return diseaseMap[diseaseName]!['english']!;
-        case Language.amharic:
-          return diseaseMap[diseaseName]!['amharic']!;
-        case Language.afanOromo:
-          return diseaseMap[diseaseName]!['afanOromo']!;
-      }
-    }
-    return diseaseName;
-  }
-
-  String _formatDate(DateTime date, LanguageProvider languageProvider) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-    
-    if (difference.inMinutes < 1) {
-      return _getLocalizedString('just_now', languageProvider);
-    } else if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} ${_getLocalizedString('minutes_ago', languageProvider)}';
-    } else if (difference.inHours < 24) {
-      return '${difference.inHours} ${_getLocalizedString('hours_ago', languageProvider)}';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} ${_getLocalizedString('days_ago', languageProvider)}';
-    } else if (difference.inDays < 30) {
-      final weeks = (difference.inDays / 7).floor();
-      return '$weeks ${_getLocalizedString('weeks_ago', languageProvider)}';
-    } else {
-      return DateFormat('MMM d, yyyy').format(date);
-    }
+  // Localization helpers
+  String _getLocalizedString(String key, LanguageProvider lp) => lp.getLocalizedString(key);
+  String _getLocalizedDiseaseName(String name, Language lang, LanguageProvider lp) {
+    // For simplicity, return the English name. You can add mapping if needed.
+    return name;
   }
 }

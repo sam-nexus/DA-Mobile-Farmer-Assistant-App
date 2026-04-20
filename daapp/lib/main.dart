@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
@@ -12,13 +13,30 @@ import 'package:farmer_assistant/screens/welcome_screen.dart';
 import 'package:farmer_assistant/screens/main_app_screen.dart';
 import 'package:farmer_assistant/theme/app_theme.dart';
 import 'package:farmer_assistant/providers/weather_provider.dart';
-import 'package:farmer_assistant/services/notification_service.dart'; // add this import
+import 'package:farmer_assistant/services/notification_service.dart';
+import 'package:farmer_assistant/screens/notifications_screen.dart';
+
+// Global navigator key to navigate from background messages
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize Firebase
   await Firebase.initializeApp();
+
+  // Initialize local notifications plugin (for foreground messages)
+  final FlutterLocalNotificationsPlugin localNotifications = FlutterLocalNotificationsPlugin();
+  const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const DarwinInitializationSettings iosSettings = DarwinInitializationSettings();
+  const InitializationSettings initSettings = InitializationSettings(
+    android: androidSettings,
+    iOS: iosSettings,
+  );
+  await localNotifications.initialize(initSettings);
+
+  // Setup Firebase Messaging handlers
+  await setupFirebaseMessaging(localNotifications);
 
   // Load environment variables
   await dotenv.load(fileName: ".env");
@@ -51,14 +69,12 @@ void main() async {
   // If the user is already logged in, register the FCM token
   if (authProvider.isLoggedIn && authProvider.token != null) {
     try {
-      // Request permission and get FCM token
       final fcmToken = await FirebaseMessaging.instance.getToken();
       if (fcmToken != null) {
         final notificationService = NotificationService();
         await notificationService.registerToken(fcmToken, authProvider.token!);
       }
     } catch (e) {
-      // Silently ignore FCM registration errors
       debugPrint('FCM token registration failed: $e');
     }
   }
@@ -76,6 +92,74 @@ void main() async {
   );
 }
 
+/// Setup Firebase Messaging listeners for foreground, background, and terminated states
+Future<void> setupFirebaseMessaging(FlutterLocalNotificationsPlugin localNotifications) async {
+  // Request permissions
+  NotificationSettings settings = await FirebaseMessaging.instance.requestPermission(
+    alert: true,
+    badge: true,
+    sound: true,
+  );
+  if (settings.authorizationStatus != AuthorizationStatus.authorized) {
+    debugPrint('User denied notification permission');
+    return;
+  }
+
+  // Listen for token refresh and re-register
+  FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+    final authToken = await getStoredAuthToken();
+    if (authToken != null) {
+      await NotificationService().registerToken(newToken, authToken);
+    }
+  });
+
+  // Handle foreground messages (app is open)
+  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    _showLocalNotification(localNotifications, message);
+  });
+
+  // Handle background/terminated message tap (app was closed or in background)
+  FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageTap);
+  
+  // Handle initial message when app is opened from terminated state
+  RemoteMessage? initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+  if (initialMessage != null) {
+    _handleMessageTap(initialMessage);
+  }
+}
+
+/// Show local notification when app is in foreground
+void _showLocalNotification(FlutterLocalNotificationsPlugin localNotifications, RemoteMessage message) {
+  const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+    'farmer_channel',
+    'Farmer Assistant Notifications',
+    importance: Importance.high,
+    priority: Priority.high,
+  );
+  const DarwinNotificationDetails iosDetails = DarwinNotificationDetails();
+  const NotificationDetails details = NotificationDetails(
+    android: androidDetails,
+    iOS: iosDetails,
+  );
+  localNotifications.show(
+    message.hashCode,
+    message.notification?.title ?? 'New Notification',
+    message.notification?.body ?? '',
+    details,
+  );
+}
+
+/// Handle tap on notification – navigate to NotificationsScreen
+void _handleMessageTap(RemoteMessage message) {
+  navigatorKey.currentState?.pushNamed('/notifications');
+}
+
+/// Helper to retrieve stored auth token from SharedPreferences
+Future<String?> getStoredAuthToken() async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getString('auth_token');
+}
+
 class FarmerAssistantApp extends StatelessWidget {
   const FarmerAssistantApp({super.key});
 
@@ -86,12 +170,13 @@ class FarmerAssistantApp extends StatelessWidget {
         return MaterialApp(
           title: 'AI Farmer Assistant',
           debugShowCheckedModeBanner: false,
+          navigatorKey: navigatorKey,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: themeProvider.themeMode,
           locale: languageProvider.getLocale(),
           supportedLocales: const [
-            Locale('en', 'US'), // Only English is supported by Material
+            Locale('en', 'US'),
           ],
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
@@ -99,17 +184,16 @@ class FarmerAssistantApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           localeResolutionCallback: (deviceLocale, supportedLocales) {
-            // Always return English for Material components to avoid errors
-            // Our custom LanguageProvider will handle app content translations
             return const Locale('en', 'US');
+          },
+          routes: {
+            '/notifications': (context) => const NotificationsScreen(),
           },
           home: Consumer<AuthProvider>(
             builder: (context, authProvider, child) {
-              // Show branded splash screen while auth is initializing
               if (!authProvider.isInitialized) {
-                return const SplashScreen();
+                return const AnimatedSplashScreen();
               }
-
               return authProvider.isLoggedIn
                   ? const MainAppScreen()
                   : const WelcomeScreen();
@@ -121,63 +205,111 @@ class FarmerAssistantApp extends StatelessWidget {
   }
 }
 
-/// A beautiful splash screen with app logo and loading indicator.
-class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
+/// Animated splash screen with professional fade and scale animations
+class AnimatedSplashScreen extends StatefulWidget {
+  const AnimatedSplashScreen({super.key});
+
+  @override
+  State<AnimatedSplashScreen> createState() => _AnimatedSplashScreenState();
+}
+
+class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _fadeAnimation;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    final logoSize = size.width * 0.4;
+    final logoSize = size.width * 0.35;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // App Logo
-            ClipOval(
-              child: Image.asset(
-                'images/appicon.png', // make sure this path exists in your assets
-                width: logoSize,
-                height: logoSize,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  // Fallback if image not found
-                  return Container(
-                    width: logoSize,
-                    height: logoSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.green.withOpacity(0.2),
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ScaleTransition(
+                scale: _scaleAnimation,
+                child: Container(
+                  width: logoSize,
+                  height: logoSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.green.shade700,
+                        Colors.green.shade300,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 15,
+                        spreadRadius: 2,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
                     child: Icon(
                       Icons.agriculture,
-                      size: logoSize * 0.5,
-                      color: Colors.green,
+                      size: 60,
+                      color: Colors.white,
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 30),
-            // Loading spinner
-            const CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.green),
-            ),
-            const SizedBox(height: 20),
-            // Optional app name
-            Text(
-              'Farmer Assistant',
-              style: TextStyle(
-                fontSize: size.width * 0.06,
-                fontWeight: FontWeight.bold,
-                color: isDarkMode ? Colors.white : Colors.green.shade700,
+              const SizedBox(height: 40),
+              FadeTransition(
+                opacity: _fadeAnimation,
+                child: Column(
+                  children: [
+                    const CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.green),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Farmer Assistant',
+                      style: TextStyle(
+                        fontSize: size.width * 0.055,
+                        fontWeight: FontWeight.bold,
+                        color: isDarkMode ? Colors.white : Colors.green.shade700,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

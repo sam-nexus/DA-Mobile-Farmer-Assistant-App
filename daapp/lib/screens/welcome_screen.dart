@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:farmer_assistant/theme/colors.dart';
-import '../screens/login_screen.dart';
 import '../screens/onboarding_screen.dart';
+import '../screens/login_screen.dart';
 import '../providers/language_provider.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -17,31 +17,20 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
-  late Animation<double> _slideAnimation;
 
   @override
   void initState() {
     super.initState();
-    
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1000),
     );
-    
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _animationController,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
+        curve: Curves.easeOut,
       ),
     );
-    
-    _slideAnimation = Tween<double>(begin: 30.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: const Interval(0.2, 0.8, curve: Curves.easeOutCubic),
-      ),
-    );
-    
     _animationController.forward();
   }
 
@@ -52,400 +41,189 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   double _getResponsiveFontSize(BuildContext context, double baseSize) {
-    final size = MediaQuery.of(context).size;
-    final shortestSide = size.shortestSide;
-    
-    if (shortestSide < 350) return baseSize * 0.8;   // Very small phones
-    if (shortestSide < 400) return baseSize * 0.9;   // Small phones
-    if (shortestSide < 600) return baseSize;         // Normal phones
-    if (shortestSide < 800) return baseSize * 1.1;   // Small tablets
-    return baseSize * 1.2;                           // Large tablets
-  }
-
-  double _getResponsivePadding(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final shortestSide = size.shortestSide;
-    
-    if (shortestSide < 350) return 16.0;
-    if (shortestSide < 400) return 20.0;
-    if (shortestSide < 600) return 24.0;
-    if (shortestSide < 800) return 32.0;
-    return 40.0;
+    final shortestSide = MediaQuery.of(context).size.shortestSide;
+    if (shortestSide < 350) return baseSize * 0.8;
+    if (shortestSide < 400) return baseSize * 0.9;
+    if (shortestSide < 600) return baseSize;
+    if (shortestSide < 800) return baseSize * 1.1;
+    return baseSize * 1.2;
   }
 
   @override
   Widget build(BuildContext context) {
     final languageProvider = Provider.of<LanguageProvider>(context);
+    final theme = Theme.of(context);
     final size = MediaQuery.of(context).size;
     final isSmallScreen = size.height < 700;
-    final isPortrait = size.height > size.width;
-    final theme = Theme.of(context);
-    
-    final responsivePadding = _getResponsivePadding(context);
-    final baseFontSize = isSmallScreen ? 14.0 : 16.0;
+    final baseFontSize = isSmallScreen ? 13.0 : 15.0;
+
+    // Short bold description (same key, but we'll style it bold)
+    final shortDescription = languageProvider.getLocalizedString('welcome_short_description');
 
     return Scaffold(
       body: Stack(
         children: [
-          // Background Image with dark overlay
-          Positioned.fill(
-            child: Container(
-              color: theme.primaryColor.withOpacity(0.1), // Fallback color
-              child: Image.asset(
-                'assets/images/farm_background.png',
+          // Full‑screen background image with dark overlay
+          Container(
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage('assets/images/farm_background.jpg'),
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    color: AppColors.primaryGreen,
-                  );
-                },
+                colorFilter: ColorFilter.mode(
+                  Colors.black.withOpacity(0.4),
+                  BlendMode.darken,
+                ),
               ),
             ),
           ),
-
-          // Dark overlay for better text readability
-          Container(
-            color: Colors.black.withOpacity(0.5),
-          ),
-
-          SafeArea(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: responsivePadding,
-                vertical: 16,
+          // Language selector (top right)
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 16,
+            right: 20,
+            child: GestureDetector(
+              onTap: () => _showLanguageSelector(context, languageProvider),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.language_rounded, color: Colors.white, size: 18),
+                    const SizedBox(width: 4),
+                    Text(
+                      _getLanguageFlag(languageProvider.currentLanguage),
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 18),
+                  ],
+                ),
               ),
-              child: Column(
-                children: [
-                  // Language Selector at Top Right
-                  AnimatedBuilder(
-                    animation: _fadeAnimation,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(0, -20 * (1 - _fadeAnimation.value)),
-                        child: Opacity(
-                          opacity: _fadeAnimation.value,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: GestureDetector(
-                        onTap: () {
-                          _showLanguageSelector(context, languageProvider);
-                        },
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: _getResponsiveFontSize(context, 12),
-                            vertical: _getResponsiveFontSize(context, 8),
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(0.3),
-                              width: 1.5,
+            ),
+          ),
+          // Centered content at bottom
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).padding.bottom + 10,
+                left: 24,
+                right: 24,
+              ),
+              child: AnimatedBuilder(
+                animation: _fadeAnimation,
+                builder: (context, child) {
+                  return Opacity(
+                    opacity: _fadeAnimation.value,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // "Welcome to" + "DA Mobile" on same line
+                        RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: GoogleFonts.inter(
+                              fontSize: _getResponsiveFontSize(context, 24),
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withOpacity(0.95),
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.language_rounded,
-                                color: Colors.white,
-                                size: _getResponsiveFontSize(context, 18),
-                              ),
-                              SizedBox(width: _getResponsiveFontSize(context, 4)),
-                              Text(
-                                _getLanguageFlag(languageProvider.currentLanguage),
-                                style: GoogleFonts.poppins(
-                                  fontSize: _getResponsiveFontSize(context, 14),
-                                  fontWeight: FontWeight.w600,
+                              TextSpan(text: languageProvider.getLocalizedString('welcome_to')),
+                              TextSpan(text: ' '),
+                              TextSpan(
+                                text: languageProvider.getLocalizedString('app_name'),
+                                style: GoogleFonts.montserrat(
+                                  fontWeight: FontWeight.bold,
                                   color: Colors.white,
                                 ),
                               ),
-                              SizedBox(width: _getResponsiveFontSize(context, 2)),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: Colors.white,
-                                size: _getResponsiveFontSize(context, 20),
-                              ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-
-                  Spacer(),
-
-                  // App Logo - Shadow removed
-                  AnimatedBuilder(
-                    animation: _fadeAnimation,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(0, 20 * (1 - _fadeAnimation.value)),
-                        child: Opacity(
-                          opacity: _fadeAnimation.value,
-                          child: child,
+                        const SizedBox(height: 16),
+                        // Bold short description
+                        Container(
+                          constraints: BoxConstraints(maxWidth: 280),
+                          child: Text(
+                            shortDescription,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              fontSize: _getResponsiveFontSize(context, 15),
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white.withOpacity(0.95),
+                              height: 1.4,
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    child: Center(
-                      child: Container(
-                        width: isPortrait
-                            ? size.width * 0.3
-                            : size.height * 0.2,
-                        height: isPortrait
-                            ? size.width * 0.3
-                            : size.height * 0.2,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(48),
-                          // No boxShadow - removed the black shadow
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(54),
-                          child: Image.asset(
-                            'assets/images/appicon.png',
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Container(
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryGreen.withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(48),
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    Icons.agriculture_rounded,
-                                    color: Colors.white,
-                                    size: _getResponsiveFontSize(context, 40),
-                                  ),
+                        const SizedBox(height: 40),
+                        // Get Started button
+                        SizedBox(
+                          width: 200,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                PageRouteBuilder(
+                                  pageBuilder: (context, a, b) => const OnboardingScreen(),
+                                  transitionsBuilder: (context, a, b, child) =>
+                                      FadeTransition(opacity: a, child: child),
                                 ),
                               );
                             },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: theme.primaryColor,
+                              elevation: 2,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                            ),
+                            child: Text(
+                              languageProvider.getLocalizedString('get_started'),
+                              style: GoogleFonts.inter(
+                                fontSize: _getResponsiveFontSize(context, 15),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-
-                  SizedBox(height: _getResponsiveFontSize(context, 24)),
-
-                  // Welcome Text Section - Centered for professional look
-                  AnimatedBuilder(
-                    animation: _slideAnimation,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(0, _slideAnimation.value),
-                        child: Opacity(
-                          opacity: _fadeAnimation.value,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Column(
-                      children: [
-                        // Welcome to text
-                        Text(
-                          languageProvider.getLocalizedString('welcome_to'),
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.inter(
-                            fontSize: _getResponsiveFontSize(context, 20),
-                            fontWeight: FontWeight.w300,
-                            color: Colors.white.withOpacity(0.9),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-
-                        SizedBox(height: _getResponsiveFontSize(context, 8)),
-
-                        // App Name
-                        Text(
-                          languageProvider.getLocalizedString('app_name'),
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.montserrat(
-                            fontSize: _getResponsiveFontSize(context, 36),
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-
-                        SizedBox(height: _getResponsiveFontSize(context, 20)),
-
-                        // Description - Professional centered text
-                        Container(
-                          constraints: BoxConstraints(
-                            maxWidth: size.width * 0.8,
+                        const SizedBox(height: 16),
+                        // Login link
+                        TextButton(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              PageRouteBuilder(
+                                pageBuilder: (context, a, b) => const LoginScreen(),
+                                transitionsBuilder: (context, a, b, child) =>
+                                    FadeTransition(opacity: a, child: child),
+                              ),
+                            );
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white.withOpacity(0.9),
                           ),
                           child: Text(
-                            languageProvider.getLocalizedString('welcome_description'),
-                            textAlign: TextAlign.center,
+                            languageProvider.getLocalizedString('already_have_account'),
                             style: GoogleFonts.inter(
-                              fontSize: _getResponsiveFontSize(context, 16),
-                              fontWeight: FontWeight.w400,
-                              color: Colors.white.withOpacity(0.85),
-                              height: 1.6,
+                              fontSize: _getResponsiveFontSize(context, 14),
+                              fontWeight: FontWeight.w500,
+                              decoration: TextDecoration.underline,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-
-                  Spacer(),
-
-                  // Action Buttons
-                  AnimatedBuilder(
-                    animation: _slideAnimation,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(0, 20 * (1 - _fadeAnimation.value)),
-                        child: Opacity(
-                          opacity: _fadeAnimation.value,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Column(
-                      children: [
-                        // Get Started Button
-                        Container(
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.2),
-                                blurRadius: 15,
-                                spreadRadius: 0,
-                                offset: Offset(0, 5),
-                              ),
-                            ],
-                          ),
-                          child: Material(
-                            borderRadius: BorderRadius.circular(16),
-                            color: Colors.white,
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  PageRouteBuilder(
-                                    pageBuilder: (context, animation, secondaryAnimation) =>
-                                        const OnboardingScreen(),
-                                    transitionsBuilder:
-                                        (context, animation, secondaryAnimation, child) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: child,
-                                      );
-                                    },
-                                  ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(16),
-                              splashColor: AppColors.primaryGreen.withOpacity(0.2),
-                              child: Container(
-                                width: double.infinity,
-                                height: _getResponsiveFontSize(context, 56),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: _getResponsiveFontSize(context, 20),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      languageProvider.getLocalizedString('get_started'),
-                                      style: GoogleFonts.inter(
-                                        fontSize: _getResponsiveFontSize(context, 16),
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.primaryGreen,
-                                      ),
-                                    ),
-                                    SizedBox(width: _getResponsiveFontSize(context, 8)),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      color: AppColors.primaryGreen,
-                                      size: _getResponsiveFontSize(context, 20),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        SizedBox(height: _getResponsiveFontSize(context, 16)),
-
-                        // Login Button
-                        SizedBox(
-                          width: double.infinity,
-                          child: Material(
-                            borderRadius: BorderRadius.circular(16),
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  PageRouteBuilder(
-                                    pageBuilder: (context, animation, secondaryAnimation) =>
-                                        const LoginScreen(),
-                                    transitionsBuilder:
-                                        (context, animation, secondaryAnimation, child) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: child,
-                                      );
-                                    },
-                                  ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(16),
-                              splashColor: Colors.white.withOpacity(0.2),
-                              child: Container(
-                                width: double.infinity,
-                                height: _getResponsiveFontSize(context, 56),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: _getResponsiveFontSize(context, 20),
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: Colors.white.withOpacity(0.4),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        languageProvider.getLocalizedString('already_have_account'),
-                                        style: GoogleFonts.inter(
-                                          fontSize: _getResponsiveFontSize(context, 15),
-                                          fontWeight: FontWeight.w500,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      SizedBox(width: _getResponsiveFontSize(context, 6)),
-                                      Icon(
-                                        Icons.login_rounded,
-                                        color: Colors.white,
-                                        size: _getResponsiveFontSize(context, 18),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        SizedBox(height: MediaQuery.of(context).padding.bottom + 20),
-                      ],
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -467,113 +245,67 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   void _showLanguageSelector(BuildContext context, LanguageProvider languageProvider) {
     final size = MediaQuery.of(context).size;
-    final baseFontSize = size.shortestSide < 400 ? 14.0 : 16.0;
-    
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
         return Container(
-          margin: EdgeInsets.only(top: size.height * 0.1),
+          margin: EdgeInsets.only(top: size.height * 0.15),
           decoration: BoxDecoration(
             color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(24),
-              topRight: Radius.circular(24),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.2),
-                blurRadius: 20,
-                spreadRadius: 0,
-              ),
-            ],
           ),
           child: SafeArea(
             child: Padding(
-              padding: EdgeInsets.all(_getResponsivePadding(context)),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Drag Handle
                   Container(
                     width: 50,
                     height: 4,
-                    margin: EdgeInsets.only(bottom: 20),
+                    margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade400,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-
-                  // Title
                   Text(
                     languageProvider.getLocalizedString('select_language'),
-                    textAlign: TextAlign.center,
                     style: GoogleFonts.inter(
-                      fontSize: _getResponsiveFontSize(context, 20),
+                      fontSize: 20,
                       fontWeight: FontWeight.w600,
                       color: Theme.of(context).primaryColor,
                     ),
                   ),
-
-                  SizedBox(height: _getResponsiveFontSize(context, 24)),
-
-                  // Language Options
-                  _buildLanguageOption(
-                    context,
-                    'English',
-                    'EN',
-                    Language.english,
-                    languageProvider,
-                  ),
-                  SizedBox(height: _getResponsiveFontSize(context, 12)),
-                  _buildLanguageOption(
-                    context,
-                    'አማርኛ',
-                    'አማ',
-                    Language.amharic,
-                    languageProvider,
-                  ),
-                  SizedBox(height: _getResponsiveFontSize(context, 12)),
-                  _buildLanguageOption(
-                    context,
-                    'Afaan Oromoo',
-                    'OM',
-                    Language.afanOromo,
-                    languageProvider,
-                  ),
-
-                  SizedBox(height: _getResponsiveFontSize(context, 24)),
-
-                  // Done Button
+                  const SizedBox(height: 24),
+                  _buildLanguageOption(context, 'English', 'EN', Language.english, languageProvider),
+                  const SizedBox(height: 12),
+                  _buildLanguageOption(context, 'አማርኛ', 'አማ', Language.amharic, languageProvider),
+                  const SizedBox(height: 12),
+                  _buildLanguageOption(context, 'Afaan Oromoo', 'OM', Language.afanOromo, languageProvider),
+                  const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
-                    child: Material(
-                      borderRadius: BorderRadius.circular(12),
-                      color: AppColors.primaryGreen,
-                      child: InkWell(
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        splashColor: Colors.white.withOpacity(0.2),
-                        child: Container(
-                          height: _getResponsiveFontSize(context, 52),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: _getResponsiveFontSize(context, 20),
-                          ),
-                          child: Center(
-                            child: Text(
-                              languageProvider.getLocalizedString('done'),
-                              style: GoogleFonts.inter(
-                                fontSize: _getResponsiveFontSize(context, 16),
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        languageProvider.getLocalizedString('done'),
+                        style: GoogleFonts.inter(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -595,22 +327,18 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     LanguageProvider languageProvider,
   ) {
     final isSelected = languageProvider.currentLanguage == language;
-    final fontSize = _getResponsiveFontSize(context, 14);
-
+    final theme = Theme.of(context);
     return Material(
       borderRadius: BorderRadius.circular(12),
-      color: isSelected
-          ? AppColors.primaryGreen.withOpacity(0.1)
-          : Theme.of(context).cardColor,
+      color: isSelected ? AppColors.primaryGreen.withOpacity(0.1) : theme.cardColor,
       child: InkWell(
         onTap: () {
           languageProvider.setLanguage(language);
           Navigator.pop(context);
         },
         borderRadius: BorderRadius.circular(12),
-        splashColor: AppColors.primaryGreen.withOpacity(0.2),
         child: Container(
-          padding: EdgeInsets.all(_getResponsiveFontSize(context, 12)),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
@@ -620,10 +348,9 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           ),
           child: Row(
             children: [
-              // Language Code
               Container(
-                width: _getResponsiveFontSize(context, 40),
-                height: _getResponsiveFontSize(context, 40),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: isSelected ? AppColors.primaryGreen : Colors.grey.shade300,
                   borderRadius: BorderRadius.circular(8),
@@ -632,34 +359,29 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   child: Text(
                     languageCode,
                     style: GoogleFonts.inter(
-                      fontSize: _getResponsiveFontSize(context, 14),
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: isSelected ? Colors.white : Colors.black87,
                     ),
                   ),
                 ),
               ),
-              
-              SizedBox(width: _getResponsiveFontSize(context, 12)),
-              
-              // Language Name
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   languageName,
                   style: GoogleFonts.inter(
-                    fontSize: _getResponsiveFontSize(context, 16),
+                    fontSize: 15,
                     fontWeight: FontWeight.w500,
                     color: isSelected ? AppColors.primaryGreen : Colors.black87,
                   ),
                 ),
               ),
-              
-              // Checkmark if selected
               if (isSelected)
                 Icon(
                   Icons.check_circle_rounded,
                   color: AppColors.primaryGreen,
-                  size: _getResponsiveFontSize(context, 24),
+                  size: 22,
                 ),
             ],
           ),

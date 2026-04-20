@@ -329,7 +329,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         trailing: Switch(
                           value: true, // placeholder
                           onChanged: (value) {},
-                          activeColor: theme.primaryColor,
+                          activeThumbColor: theme.primaryColor,
                         ),
                       ),
                       ListTile(

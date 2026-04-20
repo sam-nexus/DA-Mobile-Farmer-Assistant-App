@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/user.dart';
+import '../services/notification_service.dart';
 
 class AuthProvider with ChangeNotifier {
   User? _currentUser;
@@ -46,7 +48,7 @@ class AuthProvider with ChangeNotifier {
         final userLanguage = prefs.getString('userLanguage');
         final userImage = prefs.getString('userProfileImage');
         final registrationDate = prefs.getString('registrationDate');
-        final token = prefs.getString('authToken');
+        final token = prefs.getString('auth_token'); // unified key
 
         if (userId != null && userName != null && userPhone != null) {
           _currentUser = User(
@@ -74,7 +76,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ---------- LOGIN ----------
+  // ---------- LOGIN (FIXED) ----------
   Future<bool> login(String phone, String password) async {
     try {
       _isLoading = true;
@@ -95,22 +97,20 @@ class AuthProvider with ChangeNotifier {
         body: json.encode({'phone': cleanedPhone, 'password': password}),
       );
 
-      // Parse response body
       Map<String, dynamic> data = {};
       try {
         data = json.decode(response.body);
       } catch (e) {
-        // ignore, data stays empty
+        // ignore
       }
 
       if (response.statusCode == 200) {
-        // Extract token (could be 'token' or 'accessToken')
+        // Extract token
         _token = data['token'] ?? data['accessToken'];
 
-        // Build user from response (assuming the response IS the user object)
+        // Build user object from response
         _currentUser = User(
-          id:
-              data['farmerId']?.toString() ??
+          id: data['farmerId']?.toString() ??
               DateTime.now().millisecondsSinceEpoch.toString(),
           name: data['full_name'] ?? 'Farmer',
           phone: cleanedPhone,
@@ -123,6 +123,10 @@ class AuthProvider with ChangeNotifier {
               : DateTime.now(),
         );
         await _saveUserToPrefs(_currentUser!, token: _token);
+
+        // Register FCM token after successful login
+        await _registerFcmToken();
+
         _isLoading = false;
         notifyListeners();
         return true;
@@ -141,12 +145,14 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ---------- REGISTER ----------
+  // ---------- REGISTER (UPDATED with region and language) ----------
   Future<bool> register({
     required String name,
     required String phone,
     String? email,
     required String password,
+    required String region,
+    required String language,
   }) async {
     try {
       _isLoading = true;
@@ -165,10 +171,12 @@ class AuthProvider with ChangeNotifier {
         Uri.parse('$_apiUrl/auth/farmer/register'),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
-          'full_name': name,
+          'name': name,
           'phone': cleanedPhone,
           'email': email?.isEmpty ?? true ? null : email,
           'password': password,
+          'region': region,
+          'language': language,
         }),
       );
 
@@ -183,18 +191,21 @@ class AuthProvider with ChangeNotifier {
         _token = data['token'] ?? data['accessToken'];
 
         _currentUser = User(
-          id:
-              data['farmerId']?.toString() ??
+          id: data['farmerId']?.toString() ??
               DateTime.now().millisecondsSinceEpoch.toString(),
           name: name,
           phone: cleanedPhone,
           email: email,
-          region: data['region'] ?? 'Addis Ababa',
-          language: data['language'] ?? 'English',
+          region: region,
+          language: language,
           profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
           registrationDate: DateTime.now(),
         );
         await _saveUserToPrefs(_currentUser!, token: _token);
+        
+        // Register FCM token after successful registration
+        await _registerFcmToken();
+        
         _isLoading = false;
         notifyListeners();
         return true;
@@ -210,6 +221,21 @@ class AuthProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Helper to register FCM token with backend after authentication
+  Future<void> _registerFcmToken() async {
+    if (_token == null) return;
+    try {
+      final fcmToken = await FirebaseMessaging.instance.getToken();
+      if (fcmToken != null) {
+        final notificationService = NotificationService();
+        await notificationService.registerToken(fcmToken, _token!);
+        debugPrint('FCM token registered successfully');
+      }
+    } catch (e) {
+      debugPrint('FCM token registration failed: $e');
     }
   }
 
@@ -278,71 +304,74 @@ class AuthProvider with ChangeNotifier {
   }
 
   // ---------- UPDATE PROFILE (PUT) ----------
-  Future<bool> updateProfile(User updatedUser) async {
-    if (_token == null) {
-      _errorMessage = 'Not authenticated';
-      return false;
+
+Future<bool> updateProfile(User updatedUser) async {
+  if (_token == null) {
+    _errorMessage = 'Not authenticated';
+    return false;
+  }
+
+  try {
+    _isLoading = true;
+    notifyListeners();
+
+    final url = Uri.parse('$_apiUrl/farmers/profile');
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $_token',
+    };
+    
+    final Map<String, dynamic> body = {
+      'full_name': updatedUser.name,
+      'region': updatedUser.region,
+      'language': updatedUser.language,
+    };
+    
+    // Only include email if it is not null and not empty
+    if (updatedUser.email != null && updatedUser.email!.trim().isNotEmpty) {
+      body['email'] = updatedUser.email!.trim();
     }
 
+    debugPrint('PUT $url');
+    debugPrint('Headers: $headers');
+    debugPrint('Body: ${json.encode(body)}');
+
+    final response = await http.put(
+      url,
+      headers: headers,
+      body: json.encode(body),
+    );
+
+    debugPrint('Update profile status: ${response.statusCode}');
+    debugPrint('Update profile body: ${response.body}');
+
+    Map<String, dynamic> data = {};
     try {
-      _isLoading = true;
-      notifyListeners();
-
-      final url = Uri.parse('$_apiUrl/farmers/profile');
-      final headers = {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $_token',
-      };
-      final body = {
-        'full_name': updatedUser.name,
-        'email': updatedUser.email,
-        'region': updatedUser.region,
-        'language': updatedUser.language,
-      };
-
-      // Log the request
-      debugPrint('PUT $url');
-      debugPrint('Headers: $headers');
-      debugPrint('Body: ${json.encode(body)}');
-
-      final response = await http.put(
-        url,
-        headers: headers,
-        body: json.encode(body),
-      );
-
-      // Log the response
-      debugPrint('Update profile status: ${response.statusCode}');
-      debugPrint('Update profile body: ${response.body}');
-
-      Map<String, dynamic> data = {};
-      try {
-        data = json.decode(response.body);
-      } catch (e) {
-        debugPrint('Failed to parse response: $e');
-      }
-
-      if (response.statusCode == 200) {
-        _currentUser = updatedUser;
-        await _saveUserToPrefs(updatedUser, token: _token);
-        _isLoading = false;
-        notifyListeners();
-        return true;
-      } else {
-        _errorMessage =
-            data['message'] ?? 'Update failed (${response.statusCode})';
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
+      data = json.decode(response.body);
     } catch (e) {
-      _errorMessage = 'Network error: $e';
+      debugPrint('Failed to parse response: $e');
+    }
+
+    if (response.statusCode == 200) {
+      _currentUser = updatedUser;
+      await _saveUserToPrefs(updatedUser, token: _token);
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } else {
+      _errorMessage = data['message'] ?? 'Update failed (${response.statusCode})';
       _isLoading = false;
       notifyListeners();
       return false;
     }
+  } catch (e) {
+    _errorMessage = 'Network error: $e';
+    _isLoading = false;
+    notifyListeners();
+    return false;
   }
+}
 
   // ---------- FORGOT PASSWORD: send OTP ----------
   Future<bool> forgotPassword(String phone) async {
@@ -456,7 +485,7 @@ class AuthProvider with ChangeNotifier {
       await prefs.remove('userLanguage');
       await prefs.remove('userProfileImage');
       await prefs.remove('registrationDate');
-      await prefs.remove('authToken');
+      await prefs.remove('auth_token'); // unified key
 
       _currentUser = null;
       _token = null;
@@ -477,56 +506,55 @@ class AuthProvider with ChangeNotifier {
   }
 
   // ---------- CHANGE PASSWORD ----------
-Future<bool> changePassword({
-  required String currentPassword,
-  required String newPassword,
-}) async {
-  if (_token == null) {
-    _errorMessage = 'Not authenticated';
-    return false;
-  }
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (_token == null) {
+      _errorMessage = 'Not authenticated';
+      return false;
+    }
 
-  try {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    final response = await http.put(
-      Uri.parse('$_apiUrl/auth/farmer/change-password'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_token',
-      },
-      body: json.encode({
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      }),
-    );
-
-    final data = json.decode(response.body);
-
-    if (response.statusCode == 200 && data['success'] == true) {
-      // If the API returns a new token, update it
-      if (data['token'] != null) {
-        _token = data['token'];
-        await _saveUserToPrefs(_currentUser!, token: _token);
-      }
-      _isLoading = false;
+    try {
+      _isLoading = true;
+      _errorMessage = null;
       notifyListeners();
-      return true;
-    } else {
-      _errorMessage = data['message'] ?? 'Password change failed.';
+
+      final response = await http.put(
+        Uri.parse('$_apiUrl/auth/farmer/change-password'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_token',
+        },
+        body: json.encode({
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
+      );
+
+      final data = json.decode(response.body);
+
+      if (response.statusCode == 200 && data['success'] == true) {
+        if (data['token'] != null) {
+          _token = data['token'];
+          await _saveUserToPrefs(_currentUser!, token: _token);
+        }
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage = data['message'] ?? 'Password change failed.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error. Please try again.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
-  } catch (e) {
-    _errorMessage = 'Network error. Please try again.';
-    _isLoading = false;
-    notifyListeners();
-    return false;
   }
-}
 
   Future<void> _saveUserToPrefs(User user, {String? token}) async {
     final prefs = await SharedPreferences.getInstance();
@@ -548,11 +576,11 @@ Future<bool> changePassword({
     );
     await prefs.setStringList('userFavoriteCrops', user.favoriteCrops);
     if (token != null) {
-      await prefs.setString('authToken', token);
+      await prefs.setString('auth_token', token); // unified key
     }
   }
 
-  // Favorite crops methods (unchanged)
+  // Favorite crops methods
   Future<bool> addFavoriteCrop(String crop) async {
     try {
       if (_currentUser == null) return false;

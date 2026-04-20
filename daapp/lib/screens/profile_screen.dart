@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import '../screens/login_screen.dart';
+import 'my_posts_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -18,36 +19,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _emailController;
   late TextEditingController _regionController;
   late String _selectedLanguage;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _loadUserData();
   }
-Future<void> _loadUserData() async {
-  final authProvider = Provider.of<AuthProvider>(context, listen: false);
-  final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
 
-  if (authProvider.isLoggedIn) {
+  Future<void> _loadUserData() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final languageProvider = Provider.of<LanguageProvider>(
+      context,
+      listen: false,
+    );
+
+    // Fetch fresh profile from backend
     await authProvider.fetchProfile();
+
+    if (!mounted) return;
+
+    final user = authProvider.currentUser;
+    setState(() {
+      _nameController = TextEditingController(text: user?.name ?? '');
+      _phoneController = TextEditingController(text: user?.phone ?? '');
+      _emailController = TextEditingController(text: user?.email ?? '');
+      _regionController = TextEditingController(text: user?.region ?? '');
+      _selectedLanguage =
+          user?.language ?? languageProvider.getCurrentLanguageName();
+      _isLoading = false;
+    });
   }
-
-  if (!mounted) return; // ✅ important
-
-  final user = authProvider.currentUser;
-  setState(() {
-    _nameController = TextEditingController(text: user?.name ?? '');
-    _phoneController = TextEditingController(text: user?.phone ?? '');
-    _emailController = TextEditingController(text: user?.email ?? '');
-    _regionController = TextEditingController(text: user?.region ?? '');
-
-    if (user?.language != null) {
-      _selectedLanguage = user!.language;
-    } else {
-      _selectedLanguage = languageProvider.getCurrentLanguageName();
-    }
-  });
-}
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +58,19 @@ Future<void> _loadUserData() async {
     final user = authProvider.currentUser;
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
+
+    if (_isLoading) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
+            onPressed: () => Navigator.pop(context),
+          ),
+          title: Text(languageProvider.getLocalizedString('profile')),
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -83,7 +97,7 @@ Future<void> _loadUserData() async {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // Profile Header with App Background
+            // Profile Header (unchanged)
             Container(
               padding: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(
@@ -102,11 +116,10 @@ Future<void> _loadUserData() async {
               ),
               child: Column(
                 children: [
-                  // Profile Picture with Decorative Background
+                  // Profile Picture (unchanged)
                   Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Decorative Circles
                       Container(
                         width: 160,
                         height: 160,
@@ -137,7 +150,6 @@ Future<void> _loadUserData() async {
                           ),
                         ),
                       ),
-                      // Profile Picture
                       Container(
                         width: 120,
                         height: 120,
@@ -173,7 +185,6 @@ Future<void> _loadUserData() async {
                           ),
                         ),
                       ),
-                      // Verified Badge
                       Positioned(
                         bottom: 0,
                         right: 0,
@@ -182,7 +193,10 @@ Future<void> _loadUserData() async {
                           decoration: BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
-                            border: Border.all(color: theme.primaryColor, width: 2),
+                            border: Border.all(
+                              color: theme.primaryColor,
+                              width: 2,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withOpacity(0.1),
@@ -200,12 +214,11 @@ Future<void> _loadUserData() async {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  
-                  // Name and Role
                   Column(
                     children: [
                       Text(
-                        user?.name ?? languageProvider.getLocalizedString('farmer'),
+                        user?.name ??
+                            languageProvider.getLocalizedString('farmer'),
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
@@ -231,7 +244,9 @@ Future<void> _loadUserData() async {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          languageProvider.getLocalizedString('verified_farmer'),
+                          languageProvider.getLocalizedString(
+                            'verified_farmer',
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             color: theme.primaryColor,
@@ -244,10 +259,9 @@ Future<void> _loadUserData() async {
                 ],
               ),
             ),
-            
             const SizedBox(height: 20),
 
-            // Profile Information Card
+            // Profile Information Card with "My Posts" button
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
@@ -268,13 +282,12 @@ Future<void> _loadUserData() async {
                   children: [
                     Row(
                       children: [
-                        Icon(
-                          Icons.person_outline,
-                          color: theme.primaryColor,
-                        ),
+                        Icon(Icons.person_outline, color: theme.primaryColor),
                         const SizedBox(width: 12),
                         Text(
-                          languageProvider.getLocalizedString('profile_information'),
+                          languageProvider.getLocalizedString(
+                            'profile_information',
+                          ),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
@@ -284,35 +297,71 @@ Future<void> _loadUserData() async {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
-                    // Region
                     _buildInfoRow(
                       icon: Icons.location_on_outlined,
                       title: languageProvider.getLocalizedString('region'),
-                      value: user?.region ?? languageProvider.getLocalizedString('not_set'),
+                      value:
+                          user?.region ??
+                          languageProvider.getLocalizedString('not_set'),
                       theme: theme,
                     ),
                     const Divider(height: 30),
-                    
-                    // Language
                     _buildInfoRow(
                       icon: Icons.language_outlined,
                       title: languageProvider.getLocalizedString('language'),
-                      value: user?.language ?? languageProvider.getLocalizedString('english'),
+                      value:
+                          user?.language ??
+                          languageProvider.getLocalizedString('english'),
                       theme: theme,
                     ),
                     const Divider(height: 30),
-                    
-                    // Member Since
                     _buildInfoRow(
                       icon: Icons.calendar_today_outlined,
-                      title: languageProvider.getLocalizedString('member_since'),
+                      title: languageProvider.getLocalizedString(
+                        'member_since',
+                      ),
                       value: user?.registrationDate != null
                           ? '${user!.registrationDate.year}-${user.registrationDate.month}'
                           : '2024',
                       theme: theme,
                     ),
                     const Divider(height: 30),
+                    // My Posts Button
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MyPostsScreen(),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          color: theme.primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.article_outlined,
+                              color: theme.primaryColor,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'My Posts',
+                              style: TextStyle(
+                                color: theme.primaryColor,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -324,9 +373,8 @@ Future<void> _loadUserData() async {
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               child: ElevatedButton(
-                onPressed: () {
-                  _showLogoutConfirmation(context, languageProvider);
-                },
+                onPressed: () =>
+                    _showLogoutConfirmation(context, languageProvider),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red.withOpacity(0.1),
                   foregroundColor: Colors.red,
@@ -353,69 +401,9 @@ Future<void> _loadUserData() async {
                 ),
               ),
             ),
-
             const SizedBox(height: 32),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildStatCard({
-    required BuildContext context,
-    required String value,
-    required String label,
-    required IconData icon,
-    required Color color,
-  }) {
-    final theme = Theme.of(context);
-    
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: theme.dividerColor.withOpacity(0.1),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.onSurface.withOpacity(0.6),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -466,91 +454,15 @@ Future<void> _loadUserData() async {
     );
   }
 
-  Widget _buildCropsSection({
-    required List<String> crops,
-    required ThemeData theme,
-    required LanguageProvider languageProvider,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.agriculture_outlined, color: Colors.green, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    languageProvider.getLocalizedString('favorite_crops'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurface.withOpacity(0.6),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  crops.isEmpty
-                      ? Text(
-                          languageProvider.getLocalizedString('no_favorite_crops'),
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: theme.colorScheme.onSurface.withOpacity(0.4),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: crops.map((crop) {
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.green.withOpacity(0.3),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                crop,
-                                style: TextStyle(
-                                  color: Colors.green,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  void _showEditDialog(BuildContext context, user, LanguageProvider languageProvider) {
+  void _showEditDialog(
+    BuildContext context,
+    user,
+    LanguageProvider languageProvider,
+  ) {
     showDialog(
       context: context,
       builder: (context) {
         final theme = Theme.of(context);
-        
         return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -580,16 +492,21 @@ Future<void> _loadUserData() async {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  
                   Form(
                     key: _formKey,
                     child: Column(
                       children: [
+                        // Name field
                         TextFormField(
                           controller: _nameController,
                           decoration: InputDecoration(
-                            labelText: languageProvider.getLocalizedString('full_name'),
-                            prefixIcon: Icon(Icons.person_outline, color: theme.primaryColor),
+                            labelText: languageProvider.getLocalizedString(
+                              'full_name',
+                            ),
+                            prefixIcon: Icon(
+                              Icons.person_outline,
+                              color: theme.primaryColor,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -600,17 +517,26 @@ Future<void> _loadUserData() async {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return languageProvider.getLocalizedString('name_required');
+                              return languageProvider.getLocalizedString(
+                                'name_required',
+                              );
                             }
                             return null;
                           },
                         ),
                         const SizedBox(height: 16),
+                        // Phone field – read only (non-editable)
                         TextFormField(
                           controller: _phoneController,
+                          readOnly: true,
                           decoration: InputDecoration(
-                            labelText: languageProvider.getLocalizedString('phone_number'),
-                            prefixIcon: Icon(Icons.phone_outlined, color: theme.primaryColor),
+                            labelText: languageProvider.getLocalizedString(
+                              'phone_number',
+                            ),
+                            prefixIcon: Icon(
+                              Icons.phone_outlined,
+                              color: theme.primaryColor,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -618,22 +544,22 @@ Future<void> _loadUserData() async {
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide(color: theme.primaryColor),
                             ),
+                            hintText: 'Phone number cannot be changed',
                           ),
                           keyboardType: TextInputType.phone,
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return languageProvider.getLocalizedString('phone_required');
-                            }
-                            // Optionally validate phone format
-                            return null;
-                          },
                         ),
                         const SizedBox(height: 16),
+                        // Email field
                         TextFormField(
                           controller: _emailController,
                           decoration: InputDecoration(
-                            labelText: languageProvider.getLocalizedString('email'),
-                            prefixIcon: Icon(Icons.email_outlined, color: theme.primaryColor),
+                            labelText: languageProvider.getLocalizedString(
+                              'email',
+                            ),
+                            prefixIcon: Icon(
+                              Icons.email_outlined,
+                              color: theme.primaryColor,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -645,11 +571,17 @@ Future<void> _loadUserData() async {
                           keyboardType: TextInputType.emailAddress,
                         ),
                         const SizedBox(height: 16),
+                        // Language dropdown
                         DropdownButtonFormField<String>(
                           value: _selectedLanguage,
                           decoration: InputDecoration(
-                            labelText: languageProvider.getLocalizedString('preferred_language'),
-                            prefixIcon: Icon(Icons.language_outlined, color: theme.primaryColor),
+                            labelText: languageProvider.getLocalizedString(
+                              'preferred_language',
+                            ),
+                            prefixIcon: Icon(
+                              Icons.language_outlined,
+                              color: theme.primaryColor,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -661,29 +593,32 @@ Future<void> _loadUserData() async {
                           items: [
                             DropdownMenuItem<String>(
                               value: 'English',
-                              child: Text(languageProvider.getLocalizedString('english')),
+                              child: Text(
+                                languageProvider.getLocalizedString('english'),
+                              ),
                             ),
                             DropdownMenuItem<String>(
                               value: 'አማርኛ',
-                              child: Text(languageProvider.getLocalizedString('amharic')),
+                              child: Text(
+                                languageProvider.getLocalizedString('amharic'),
+                              ),
                             ),
                             DropdownMenuItem<String>(
                               value: 'Afaan Oromoo',
-                              child: Text(languageProvider.getLocalizedString('afanOromo')),
+                              child: Text(
+                                languageProvider.getLocalizedString(
+                                  'afanOromo',
+                                ),
+                              ),
                             ),
                           ],
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedLanguage = value!;
-                            });
-                          },
+                          onChanged: (value) =>
+                              setState(() => _selectedLanguage = value!),
                         ),
                       ],
                     ),
                   ),
-                  
                   const SizedBox(height: 30),
-                  
                   Row(
                     children: [
                       Expanded(
@@ -698,7 +633,9 @@ Future<void> _loadUserData() async {
                           ),
                           child: Text(
                             languageProvider.getLocalizedString('cancel'),
-                            style: TextStyle(color: theme.colorScheme.onSurface),
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
                       ),
@@ -707,27 +644,41 @@ Future<void> _loadUserData() async {
                         child: ElevatedButton(
                           onPressed: () async {
                             if (_formKey.currentState!.validate()) {
-                              final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                              final authProvider = Provider.of<AuthProvider>(
+                                context,
+                                listen: false,
+                              );
                               final updatedUser = user!.copyWith(
                                 name: _nameController.text,
-                                phone: _phoneController.text,
+                                phone: _phoneController
+                                    .text, // phone remains same (read-only)
                                 email: _emailController.text,
                                 language: _selectedLanguage,
                               );
-                              final success = await authProvider.updateProfile(updatedUser);
+                              final success = await authProvider.updateProfile(
+                                updatedUser,
+                              );
                               if (success && mounted) {
                                 Navigator.pop(context);
-                                // Optionally show success message
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(languageProvider.getLocalizedString('profile_updated')),
+                                    content: Text(
+                                      languageProvider.getLocalizedString(
+                                        'profile_updated',
+                                      ),
+                                    ),
                                     backgroundColor: Colors.green,
                                   ),
                                 );
+                                // Reload profile data
+                                await _loadUserData();
                               } else if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(authProvider.errorMessage ?? 'Update failed'),
+                                    content: Text(
+                                      authProvider.errorMessage ??
+                                          'Update failed',
+                                    ),
                                     backgroundColor: Colors.red,
                                   ),
                                 );
@@ -741,7 +692,9 @@ Future<void> _loadUserData() async {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: Text(languageProvider.getLocalizedString('save_changes')),
+                          child: Text(
+                            languageProvider.getLocalizedString('save_changes'),
+                          ),
                         ),
                       ),
                     ],
@@ -755,103 +708,113 @@ Future<void> _loadUserData() async {
     );
   }
 
-void _showLogoutConfirmation(BuildContext context, LanguageProvider languageProvider) {
-  final theme = Theme.of(context);
-  
-  showDialog(
-    context: context,
-    builder: (context) => Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.logout_outlined,
-                color: Colors.red,
-                size: 30,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              languageProvider.getLocalizedString('logout'),
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              languageProvider.getLocalizedString('logout_confirmation'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: theme.colorScheme.onSurface.withOpacity(0.6),
-              ),
-            ),
-            const SizedBox(height: 30),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(languageProvider.getLocalizedString('cancel')),
-                  ),
+  void _showLogoutConfirmation(
+    BuildContext context,
+    LanguageProvider languageProvider,
+  ) {
+    final theme = Theme.of(context);
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      Navigator.pop(context); // close dialog
-                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-                      await authProvider.logout();
-                      
-                      // ✅ Check if the widget is still mounted before using Navigator
-                      if (!mounted) return;
-                      
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const LoginScreen(),
+                child: Icon(Icons.logout_outlined, color: Colors.red, size: 30),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                languageProvider.getLocalizedString('logout'),
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                languageProvider.getLocalizedString('logout_confirmation'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                ),
+              ),
+              const SizedBox(height: 30),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        (route) => false,
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        languageProvider.getLocalizedString('cancel'),
                       ),
                     ),
-                    child: Text(languageProvider.getLocalizedString('logout')),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        // Close the dialog first
+                        Navigator.pop(context);
+
+                        // Wait a tiny bit to ensure the dialog is fully dismissed
+                        await Future.delayed(Duration(milliseconds: 100));
+
+                        final authProvider = Provider.of<AuthProvider>(
+                          context,
+                          listen: false,
+                        );
+                        await authProvider.logout();
+
+                        if (!mounted) return;
+
+                        // Navigate after the current frame completes
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const LoginScreen(),
+                            ),
+                            (route) => false,
+                          );
+                        });
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        languageProvider.getLocalizedString('logout'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   @override
   void dispose() {

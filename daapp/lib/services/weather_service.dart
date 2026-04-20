@@ -9,11 +9,12 @@ class WeatherService {
   static const String _cacheKey = 'cached_weather';
   static const String _forecastCacheKey = 'cached_forecast';
 
+  // --- Public API methods (unchanged) ---
   Future<Weather> getCurrentWeather(double lat, double lon) async {
     try {
       final response = await http.get(
         Uri.parse(
-          '$_baseUrl/weather?lat=$lat&lon=$lon&appid=${EnvConfig.weatherApiKey}&units=metric'
+          '$_baseUrl/weather?lat=$lat&lon=$lon&appid=${EnvConfig.weatherApiKey}&units=metric',
         ),
       );
 
@@ -26,7 +27,6 @@ class WeatherService {
         throw Exception('Failed to load weather: ${response.statusCode}');
       }
     } catch (e) {
-      // Try to return cached data on error
       try {
         return await _getCachedWeather();
       } catch (cacheError) {
@@ -39,7 +39,7 @@ class WeatherService {
     try {
       final response = await http.get(
         Uri.parse(
-          '$_baseUrl/forecast?lat=$lat&lon=$lon&appid=${EnvConfig.weatherApiKey}&units=metric'
+          '$_baseUrl/forecast?lat=$lat&lon=$lon&appid=${EnvConfig.weatherApiKey}&units=metric',
         ),
       );
 
@@ -64,8 +64,7 @@ class WeatherService {
     }
   }
 
-  // --- New public methods to retrieve cached data ---
-
+  // --- Cache access methods (unchanged) ---
   Future<Weather?> getLastCachedWeather() async {
     try {
       return await _getCachedWeather();
@@ -82,8 +81,68 @@ class WeatherService {
     }
   }
 
-  // --- Private caching methods ---
+  // --- NEW: Farmer‑friendly plain language explanation ---
+  /// Returns a simple, actionable weather explanation for farmers.
+  /// Example: "It's sunny and 28°C. Good for planting. No rain expected today."
+  static String getFarmerFriendlyExplanation(Weather weather) {
+    final temp = weather.temperature.round();
+    final condition = weather.condition.toLowerCase();
+    final humidity = weather.humidity;
+    final wind = weather.windSpeed;
+    final rain = weather.rainfall ?? 0.0;
 
+    String advice = '';
+
+    // Temperature advice
+    if (temp < 15) {
+      advice += 'Cold ($temp°C). Avoid planting sensitive crops. ';
+    } else if (temp > 35) {
+      advice += 'Very hot ($temp°C). Provide shade and water early morning. ';
+    } else if (temp >= 20 && temp <= 30) {
+      advice += 'Nice temperature ($temp°C). Ideal for most farming activities. ';
+    } else {
+      advice += 'Temperature is $temp°C. ';
+    }
+
+    // Condition and rain
+    if (condition.contains('rain')) {
+      advice += 'Rain expected. ';
+      if (rain > 5) {
+        advice += 'Heavy rain – postpone spraying. ';
+      } else {
+        advice += 'Light rain – good for planting. ';
+      }
+    } else if (condition.contains('cloud')) {
+      advice += 'Cloudy sky – good for transplanting. ';
+    } else if (condition.contains('sun') || condition.contains('clear')) {
+      advice += 'Sunny – good for harvesting and drying crops. ';
+    } else {
+      advice += 'Skies are $condition. ';
+    }
+
+    // Humidity
+    if (humidity > 80) {
+      advice += 'High humidity – risk of fungal diseases. ';
+    } else if (humidity < 40) {
+      advice += 'Low humidity – irrigate crops. ';
+    }
+
+    // Wind
+    if (wind > 15) {
+      advice += 'Strong wind – avoid spraying. ';
+    } else if (wind > 25) {
+      advice += 'Very windy – secure structures. ';
+    }
+
+    // If no specific advice was added, give a neutral positive statement
+    if (advice.isEmpty) {
+      advice = 'Good weather for farming. Check crops regularly.';
+    }
+
+    return advice.trim();
+  }
+
+  // --- Private caching methods (unchanged) ---
   Future<void> _cacheWeatherData(Weather weather) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_cacheKey, json.encode(weather.toJson()));

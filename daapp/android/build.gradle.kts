@@ -1,3 +1,15 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.google.gms:google-services:4.4.2")
+        // If you also use Kotlin, keep the existing kotlin-gradle-plugin line
+        // classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:...")
+    }
+}
+
 allprojects {
     repositories {
         google()

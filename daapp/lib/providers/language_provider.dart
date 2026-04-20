@@ -150,9 +150,9 @@ class LanguageProvider extends ChangeNotifier {
         'afanOromo': 'Galmeessi',
       },
       'welcome_back': {
-        'english': 'Welcome Back 👋',
-        'amharic': 'እንኳን ደህና መጡ 👋',
-        'afanOromo': 'Baga nagaan dhuftan 👋',
+        'english': 'Welcome Back',
+        'amharic': 'እንኳን ደህና መጡ',
+        'afanOromo': 'Baga nagaan dhuftan',
       },
       'sign_in_to_access': {
         'english': 'Sign in to access your farming assistant',
@@ -541,6 +541,23 @@ class LanguageProvider extends ChangeNotifier {
         'english': 'Privacy Settings',
         'amharic': 'የግላዊነት ቅንብሮች',
         'afanOromo': 'Sirreeffama Dhugaatii',
+      },
+      'this_week': {
+        'english': 'This Week',
+        'amharic': 'በዚህ ሳምንት',
+        'afanOromo': 'Torban Kana',
+      },
+      'time': {'english': 'Time', 'amharic': 'ሰዓት', 'afanOromo': 'Yeroo'},
+      'type': {'english': 'Type', 'amharic': 'አይነት', 'afanOromo': 'Gosa'},
+      'message': {
+        'english': 'Message',
+        'amharic': 'መልዕክት',
+        'afanOromo': 'Ergaa',
+      },
+      'mark_read': {
+        'english': 'Mark as Read',
+        'amharic': 'እንደተነበበ ምልክት አድርግ',
+        'afanOromo': 'Akka dubbatamee galfi',
       },
       'quick_actions': {
         'english': 'Quick Actions',
@@ -1914,6 +1931,23 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': "የአፈር ሁኔታ",
         'afanOromo': "Haala dhoqqee",
       },
+      'another_detection': {
+        'english': 'Another Detection',
+        'amharic': 'ሌላ መለየት',
+        'afanOromo': 'Adda Baasuu Biroo',
+      },
+      'welcome_short_description': {
+        'english':
+            'Your smart farming companion for better harvests and sustainable crop growth.',
+        'amharic': 'ለተሻለ ምርት ብልህ የግብርና ጓደኛዎ፣ ዘላቂ እና ተሻለ እድገት።',
+        'afanOromo':
+            'Gargaarsa qonnaa oomisha guddisuuf, guddina fi hojii gaarii keessatti.',
+      },
+      'ask_chatbot': {
+        'english': 'Ask Chatbot',
+        'amharic': 'ቻትቦትን ጠይቅ',
+        'afanOromo': 'Chatbot Gaafadhu',
+      },
       'soil_moisture_optimal': {
         'english': "Moisture levels are optimal - perfect for planting",
         'amharic': "የእርጥበት መጠን ተስማሚ ነው - ለመትከል ፍጹም",
@@ -1948,6 +1982,20 @@ class LanguageProvider extends ChangeNotifier {
         return 'አማርኛ';
       case Language.afanOromo:
         return 'Afaan Oromoo';
+    }
+  }
+
+  /// Convert a language name (as stored in the app or from user selection) to Language enum.
+  Language fromString(String languageName) {
+    switch (languageName) {
+      case 'English':
+        return Language.english;
+      case 'አማርኛ':
+        return Language.amharic;
+      case 'Afaan Oromoo':
+        return Language.afanOromo;
+      default:
+        return Language.english;
     }
   }
 

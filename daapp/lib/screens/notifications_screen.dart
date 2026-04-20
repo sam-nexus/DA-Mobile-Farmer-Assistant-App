@@ -12,114 +12,139 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  late List<Map<String, dynamic>> notifications;
+class _NotificationsScreenState extends State<NotificationsScreen>
+    with AutomaticKeepAliveClientMixin {
+  late List<Map<String, dynamic>> _notifications;
   bool _showUnreadOnly = false;
+  bool _isLoading = true;
+  int _unreadCount = 0;
   final NotificationService _notificationService = NotificationService();
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    notifications = [];
-    _loadNotifications();
+    _notifications = [];
+    _loadInitialData();
+  }
+
+  Future<void> _loadInitialData() async {
+    await _loadNotifications();
+    await _loadUnreadCount();
   }
 
   Future<void> _loadNotifications() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (authProvider.token == null) return;
 
-    final loaded = await _notificationService.fetchNotifications(authProvider.token!);
-    setState(() {
-      notifications = loaded.map((n) => _parseApiNotification(n)).toList();
-    });
+    setState(() => _isLoading = true);
+    try {
+      final loaded = await _notificationService.fetchNotifications(authProvider.token!);
+      setState(() {
+        _notifications = loaded.map((n) => _parseApiNotification(n)).toList();
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      _showSnackBar('error_loading_notifications');
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.token == null) return;
+
+    final count = await _notificationService.getUnreadCount(authProvider.token!);
+    if (mounted) {
+      setState(() => _unreadCount = count);
+    }
   }
 
   Map<String, dynamic> _parseApiNotification(Map<String, dynamic> apiData) {
-    // Convert API format to the format expected by the UI
-    // The UI expects fields: 'id', 'title', 'message', 'time', 'read', 'type', 'icon'
     return {
       'id': apiData['id']?.toString(),
       'title': apiData['title'] ?? 'Notification',
       'message': apiData['message'] ?? '',
-      'time': DateTime.tryParse(apiData['createdAt'] ?? '') ?? DateTime.now(),
-      'read': apiData['read'] ?? false,
+      'time': DateTime.tryParse(apiData['created_at'] ?? '') ?? DateTime.now(),
+      'read': apiData['is_read'] ?? false,
       'type': apiData['type'] ?? 'info',
-      'icon': _getIconForType(apiData['type'] ?? 'info'),
     };
   }
 
-  IconData _getIconForType(String type) {
-    switch (type.toLowerCase()) {
-      case 'alert': return Icons.warning;
-      case 'reminder': return Icons.alarm;
-      case 'info': return Icons.info;
-      case 'success': return Icons.check_circle;
-      case 'warning': return Icons.warning_amber;
-      case 'update': return Icons.update;
-      default: return Icons.notifications;
-    }
-  }
-
-  Future<void> _markAllAsRead(BuildContext context) async {
+  Future<void> _markAllAsRead() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (authProvider.token == null) return;
 
-    // Mark each unread notification as read
-    final unread = notifications.where((n) => !n['read']).toList();
-    for (var notification in unread) {
-      await _notificationService.markAsRead(notification['id'], authProvider.token!);
+    final unreadIds = _notifications
+        .where((n) => !n['read'])
+        .map((n) => n['id'].toString())
+        .toList();
+
+    if (unreadIds.isEmpty) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const Center(child: CircularProgressIndicator()),
+    );
+
+    int successCount = 0;
+    for (var id in unreadIds) {
+      final success = await _notificationService.markAsRead(id, authProvider.token!);
+      if (success) successCount++;
     }
-    _showSnackBar(context, 'all_notifications_marked_read');
-    await _loadNotifications(); // reload
+
+    if (mounted) Navigator.pop(context);
+    _showSnackBar('marked_all_read');
+    await _loadNotifications();
+    await _loadUnreadCount();
   }
 
-  Future<void> _markAsRead(int index) async {
+  Future<void> _markAsRead(String id) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (authProvider.token == null) return;
 
-    final notification = notifications[index];
-    if (notification['read']) return;
-
-    final success = await _notificationService.markAsRead(notification['id'], authProvider.token!);
+    final success = await _notificationService.markAsRead(id, authProvider.token!);
     if (success) {
-      setState(() {
-        notifications[index]['read'] = true;
-      });
+      await _loadNotifications();
+      await _loadUnreadCount();
+    } else {
+      _showSnackBar('error_marking_read');
     }
   }
 
   void _toggleUnreadFilter() {
-    setState(() {
-      _showUnreadOnly = !_showUnreadOnly;
-    });
+    setState(() => _showUnreadOnly = !_showUnreadOnly);
   }
 
-  void _clearAllNotifications(BuildContext context) {
+  void _clearAllNotifications() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: Text(
           context.read<LanguageProvider>().getLocalizedString('clear_all_notifications'),
         ),
         content: Text(
           context.read<LanguageProvider>().getLocalizedString('clear_all_notifications_warning'),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx),
             child: Text(context.read<LanguageProvider>().getLocalizedString('cancel')),
           ),
           ElevatedButton(
             onPressed: () {
-              // In a real app, you might have a "delete all" endpoint.
-              // For now, we just clear locally.
-              setState(() => notifications.clear());
-              Navigator.pop(context);
+              setState(() => _notifications.clear());
+              Navigator.pop(ctx);
+              _showSnackBar('cleared_all');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: Text(context.read<LanguageProvider>().getLocalizedString('clear_all')),
           ),
@@ -128,124 +153,59 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  void _showNotificationDetail(BuildContext context, Map<String, dynamic> notification, int index) {
-    final languageProvider = context.read<LanguageProvider>();
-    showModalBottomSheet(
+  void _showNotificationDetail(Map<String, dynamic> notification) {
+    final isRead = notification['read'];
+
+    // If not read, mark as read immediately when opening detail
+    if (!isRead) {
+      _markAsRead(notification['id'].toString());
+    }
+
+    final formattedTime = DateFormat('MMM dd, yyyy • hh:mm a').format(notification['time']);
+
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        expand: false,
-        builder: (context, scrollController) => Container(
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Container(
+          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Handle bar
-              Container(
-                margin: const EdgeInsets.only(top: 8, bottom: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade400,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Message',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
               ),
-              // Header with title and close button
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _localizeTitle(notification['title'], languageProvider),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 16),
+              Text(
+                notification['message'],
+                style: const TextStyle(fontSize: 16, height: 1.4),
               ),
-              const Divider(thickness: 1, height: 16),
-              // Content
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    _buildDetailItem(
-                      icon: Icons.access_time,
-                      title: languageProvider.getLocalizedString('time'),
-                      value: _formatDetailedTime(notification['time'], languageProvider),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildDetailItem(
-                      icon: notification['icon'],
-                      title: languageProvider.getLocalizedString('type'),
-                      value: _localizeNotificationType(notification['type'] ?? 'info', languageProvider),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildDetailItem(
-                      icon: Icons.info_outline,
-                      title: languageProvider.getLocalizedString('message'),
-                      value: _localizeMessage(notification['message'], languageProvider),
-                      isMessage: true,
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              if (!notification['read']) {
-                                _markAsRead(notifications.indexOf(notification));
-                              }
-                              Navigator.pop(context);
-                            },
-                            icon: const Icon(Icons.done_all),
-                            label: Text(languageProvider.getLocalizedString('mark_read')),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              // Additional action, e.g., view related item
-                              Navigator.pop(context);
-                            },
-                            icon: const Icon(Icons.open_in_new),
-                            label: Text(languageProvider.getLocalizedString('view_details')),
-                            style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+              const SizedBox(height: 20),
+              Text(
+                formattedTime,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              ),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(context.read<LanguageProvider>().getLocalizedString('close')),
                 ),
               ),
             ],
@@ -255,179 +215,163 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _buildDetailItem({
-    required IconData icon,
-    required String title,
-    required String value,
-    bool isMessage = false,
-  }) {
-    return Row(
-      crossAxisAlignment: isMessage ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).primaryColor.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 20, color: Theme.of(context).primaryColor),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: isMessage ? 14 : 16,
-                  fontWeight: isMessage ? FontWeight.normal : FontWeight.w600,
-                  color: isMessage ? Colors.grey.shade800 : null,
-                  height: isMessage ? 1.5 : 1,
-                ),
-                maxLines: isMessage ? null : 2,
-                overflow: isMessage ? null : TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _showSnackBar(BuildContext context, String key) {
+  void _showSnackBar(String key) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(context.read<LanguageProvider>().getLocalizedString(key)),
         backgroundColor: Theme.of(context).primaryColor,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 
   List<Map<String, dynamic>> get _filteredNotifications {
     if (_showUnreadOnly) {
-      return notifications.where((n) => !n['read']).toList();
+      return _notifications.where((n) => !n['read']).toList();
     }
-    return notifications;
+    return _notifications;
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final languageProvider = context.watch<LanguageProvider>();
-    final filteredNotifications = _filteredNotifications;
+    final filtered = _filteredNotifications;
 
-    // Group notifications by date
     final grouped = <String, List<Map<String, dynamic>>>{};
-    for (var notification in filteredNotifications) {
+    for (var notification in filtered) {
       final date = notification['time'] as DateTime;
       final groupKey = _getGroupKey(date, languageProvider);
       grouped.putIfAbsent(groupKey, () => []).add(notification);
     }
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: Colors.green,
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(
           languageProvider.getLocalizedString('notifications'),
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20, color: Colors.black),
         ),
-        centerTitle: true,
+        centerTitle: false,
+        elevation: 0,
+        backgroundColor: Colors.white,
         actions: [
-          if (notifications.isNotEmpty) ...[
+          if (_notifications.isNotEmpty) ...[
+            if (_unreadCount > 0)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Chip(
+                  label: Text('$_unreadCount'),
+                  backgroundColor: Colors.red,
+                  labelStyle: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                ),
+              ),
             IconButton(
-              icon: Icon(_showUnreadOnly ? Icons.filter_alt_off : Icons.filter_alt),
+              icon: Icon(_showUnreadOnly ? Icons.filter_alt_off : Icons.filter_alt, color: Colors.black54),
               onPressed: _toggleUnreadFilter,
               tooltip: _showUnreadOnly
                   ? languageProvider.getLocalizedString('show_all')
                   : languageProvider.getLocalizedString('show_unread_only'),
             ),
             IconButton(
-              icon: const Icon(Icons.done_all),
-              onPressed: () => _markAllAsRead(context),
+              icon: const Icon(Icons.done_all, color: Colors.black54),
+              onPressed: _unreadCount > 0 ? _markAllAsRead : null,
               tooltip: languageProvider.getLocalizedString('mark_all_as_read'),
             ),
           ],
         ],
       ),
-      body: notifications.isEmpty
-          ? _buildEmptyState(theme, languageProvider)
-          : CustomScrollView(
-              slivers: [
-                if (_showUnreadOnly)
-                  SliverToBoxAdapter(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      color: theme.primaryColor.withOpacity(0.1),
-                      child: Row(
-                        children: [
-                          Icon(Icons.filter_alt, color: theme.primaryColor, size: 16),
-                          const SizedBox(width: 8),
-                          Text(
-                            languageProvider.getLocalizedString('showing_unread_only'),
-                            style: TextStyle(color: theme.primaryColor, fontSize: 14),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: _toggleUnreadFilter,
-                            child: Text(
-                              languageProvider.getLocalizedString('clear_filter'),
-                              style: TextStyle(color: theme.primaryColor),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                for (var entry in grouped.entries)
-                  SliverMainAxisGroup(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await _loadNotifications();
+          await _loadUnreadCount();
+        },
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _notifications.isEmpty
+                ? _buildEmptyState(theme, languageProvider)
+                : CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Text(
-                            entry.key,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey.shade600,
+                      if (_showUnreadOnly)
+                        SliverToBoxAdapter(
+                          child: Container(
+                            margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: theme.primaryColor.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.filter_alt, color: theme.primaryColor, size: 18),
+                                const SizedBox(width: 6),
+                                Text(
+                                  languageProvider.getLocalizedString('showing_unread_only'),
+                                  style: TextStyle(color: theme.primaryColor, fontSize: 13, fontWeight: FontWeight.w500),
+                                ),
+                                const SizedBox(width: 12),
+                                GestureDetector(
+                                  onTap: _toggleUnreadFilter,
+                                  child: Text(
+                                    languageProvider.getLocalizedString('clear_filter'),
+                                    style: TextStyle(color: theme.primaryColor, fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      ),
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final notification = entry.value[index];
-                            final originalIndex = notifications.indexOf(notification);
-                            return _buildNotificationCard(
-                              theme,
-                              notification,
-                              originalIndex,
-                              languageProvider,
-                            );
-                          },
-                          childCount: entry.value.length,
+                      for (var entry in grouped.entries)
+                        SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                                child: Text(
+                                  entry.key,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey.shade700,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, idx) {
+                                  final notification = entry.value[idx];
+                                  final originalIndex = _notifications.indexOf(notification);
+                                  return _buildNotificationCard(
+                                    theme,
+                                    notification,
+                                    originalIndex,
+                                    languageProvider,
+                                  );
+                                },
+                                childCount: entry.value.length,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                      const SliverPadding(padding: EdgeInsets.only(bottom: 80)),
                     ],
                   ),
-                const SliverPadding(padding: EdgeInsets.only(bottom: 80)),
-              ],
-            ),
-      floatingActionButton: notifications.isNotEmpty
+      ),
+      floatingActionButton: _notifications.isNotEmpty
           ? FloatingActionButton.extended(
-              onPressed: () => _clearAllNotifications(context),
+              onPressed: _clearAllNotifications,
               icon: const Icon(Icons.delete_sweep),
               label: Text(languageProvider.getLocalizedString('clear_all')),
               backgroundColor: Colors.red,
@@ -449,19 +393,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
+                color: theme.primaryColor.withOpacity(0.08),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.notifications_off_rounded,
                 size: 60,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.primaryColor.withOpacity(0.6),
               ),
             ),
             const SizedBox(height: 24),
             Text(
               languageProvider.getLocalizedString('no_notifications'),
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(
@@ -471,12 +415,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 32),
             if (_showUnreadOnly)
               ElevatedButton(
                 onPressed: _toggleUnreadFilter,
                 style: ElevatedButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                   padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
                 ),
                 child: Text(languageProvider.getLocalizedString('show_all_notifications')),
@@ -495,117 +439,75 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   ) {
     final isRead = notification['read'] as bool;
     final time = notification['time'] as DateTime;
-    final icon = notification['icon'] as IconData;
+
+    // Message preview (first 50 characters)
+    String messagePreview = notification['message'];
+    if (messagePreview.length > 50) {
+      messagePreview = '${messagePreview.substring(0, 50)}...';
+    }
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      elevation: 2,
+      elevation: 1.5,
       shadowColor: Colors.black.withOpacity(0.05),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: InkWell(
-        onTap: () {
-          if (!isRead) _markAsRead(index);
-          _showNotificationDetail(context, notification, index);
-        },
-        borderRadius: BorderRadius.circular(16),
+        onTap: () => _showNotificationDetail(notification),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Icon with gradient background
               Container(
-                width: 52,
-                height: 52,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      theme.primaryColor.withOpacity(0.2),
-                      theme.primaryColor.withOpacity(0.05),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: isRead
+                      ? theme.primaryColor.withOpacity(0.1)
+                      : theme.primaryColor.withOpacity(0.2),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: theme.primaryColor, size: 24),
+                child: Icon(
+                  isRead ? Icons.mark_email_read : Icons.notifications_active,
+                  color: theme.primaryColor,
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 16),
-              // Content
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _localizeTitle(notification['title'], languageProvider),
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: isRead ? FontWeight.w500 : FontWeight.w600,
-                              color: isRead ? Colors.grey.shade700 : Colors.black,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (!isRead)
-                          Container(
-                            width: 8,
-                            height: 8,
-                            margin: const EdgeInsets.only(left: 8),
-                            decoration: BoxDecoration(
-                              color: theme.primaryColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
                     Text(
-                      _localizeMessage(notification['message'], languageProvider),
+                      messagePreview,
                       style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey.shade600,
-                        height: 1.4,
+                        fontSize: 15,
+                        fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
+                        color: isRead ? Colors.grey.shade700 : Colors.black87,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Icon(
-                          _getTimeIcon(time),
-                          size: 14,
-                          color: Colors.grey.shade500,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatTime(time, languageProvider),
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                        ),
-                        const Spacer(),
-                        if (notification.containsKey('type'))
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: _getTypeColor(notification['type']!, theme),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              _localizeNotificationType(notification['type']!, languageProvider),
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
-                            ),
-                          ),
-                      ],
+                    const SizedBox(height: 6),
+                    Text(
+                      _formatTime(time, languageProvider),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade500,
+                      ),
                     ),
                   ],
                 ),
               ),
+              if (!isRead)
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: theme.primaryColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
             ],
           ),
         ),
@@ -613,22 +515,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  String _getGroupKey(DateTime date, LanguageProvider languageProvider) {
+  // Helper methods
+  String _getGroupKey(DateTime date, LanguageProvider lp) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
     final dateOnly = DateTime(date.year, date.month, date.day);
 
-    if (dateOnly == today) return languageProvider.getLocalizedString('today');
-    if (dateOnly == yesterday) return languageProvider.getLocalizedString('yesterday');
+    if (dateOnly == today) return lp.getLocalizedString('today');
+    if (dateOnly == yesterday) return lp.getLocalizedString('yesterday');
     if (dateOnly.isAfter(today.subtract(const Duration(days: 7)))) {
-      return languageProvider.getLocalizedString('this_week');
+      return lp.getLocalizedString('this_week');
     }
     return DateFormat.yMMMd().format(date);
   }
 
-  String _localizeTitle(String title, LanguageProvider languageProvider) {
-    const titleMap = {
+  String _localizeTitle(String title, LanguageProvider lp) {
+    const map = {
       'Disease Detected': 'disease_detected_title',
       'Weather Alert': 'weather_alert_title',
       'Price Update': 'price_update_title',
@@ -640,12 +543,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       'Pest Warning': 'pest_warning_title',
       'Soil Test Ready': 'soil_test_ready_title',
     };
-    final key = titleMap[title] ?? title.toLowerCase().replaceAll(' ', '_');
-    return languageProvider.getLocalizedString(key);
+    final key = map[title] ?? title.toLowerCase().replaceAll(' ', '_');
+    return lp.getLocalizedString(key);
   }
 
-  String _localizeMessage(String message, LanguageProvider languageProvider) {
-    const messageMap = {
+  String _localizeMessage(String message, LanguageProvider lp) {
+    const map = {
       'Maize leaf blight detected in your field. Take immediate action.': 'disease_detected_message',
       'Heavy rain expected tomorrow. Prepare your drainage systems.': 'weather_alert_message',
       'Wheat prices have increased by 15% in your local market.': 'price_update_message',
@@ -657,12 +560,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       'Locust swarm detected in neighboring region. Stay alert.': 'pest_warning_message',
       'Your soil test results are ready. pH level needs adjustment.': 'soil_test_ready_message',
     };
-    final key = messageMap[message] ?? 'notification_message_default';
-    return languageProvider.getLocalizedString(key);
+    final key = map[message] ?? 'notification_message_default';
+    return lp.getLocalizedString(key);
   }
 
-  String _localizeNotificationType(String type, LanguageProvider languageProvider) {
-    const typeMap = {
+  String _localizeNotificationType(String type, LanguageProvider lp) {
+    const map = {
       'Alert': 'alert',
       'Reminder': 'reminder',
       'Info': 'info',
@@ -670,57 +573,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       'Warning': 'warning',
       'Update': 'update',
     };
-    final key = typeMap[type] ?? type.toLowerCase();
-    return languageProvider.getLocalizedString(key);
+    final key = map[type] ?? type.toLowerCase();
+    return lp.getLocalizedString(key);
   }
 
-  IconData _getTimeIcon(DateTime time) {
-    final now = DateTime.now();
-    final difference = now.difference(time);
-    if (difference.inHours < 1) return Icons.access_time_rounded;
-    if (difference.inDays < 1) return Icons.timer_rounded;
-    if (difference.inDays < 7) return Icons.calendar_today_rounded;
-    return Icons.calendar_month_rounded;
-  }
-
-  String _formatTime(DateTime time, LanguageProvider languageProvider) {
-    final now = DateTime.now();
-    final difference = now.difference(time);
-    if (difference.inMinutes < 1) return languageProvider.getLocalizedString('just_now');
-    if (difference.inMinutes < 60) {
-      return languageProvider.getLocalizedString('minutes_ago')
-          .replaceAll('{minutes}', difference.inMinutes.toString());
+  String _formatTime(DateTime time, LanguageProvider lp) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 1) return lp.getLocalizedString('just_now');
+    if (diff.inMinutes < 60) {
+      return lp.getLocalizedString('minutes_ago').replaceAll('{minutes}', diff.inMinutes.toString());
     }
-    if (difference.inHours < 24) {
-      return languageProvider.getLocalizedString('hours_ago')
-          .replaceAll('{hours}', difference.inHours.toString());
+    if (diff.inHours < 24) {
+      return lp.getLocalizedString('hours_ago').replaceAll('{hours}', diff.inHours.toString());
     }
-    if (difference.inDays == 1) return languageProvider.getLocalizedString('yesterday');
-    if (difference.inDays < 7) {
-      return languageProvider.getLocalizedString('days_ago')
-          .replaceAll('{days}', difference.inDays.toString());
+    if (diff.inDays == 1) return lp.getLocalizedString('yesterday');
+    if (diff.inDays < 7) {
+      return lp.getLocalizedString('days_ago').replaceAll('{days}', diff.inDays.toString());
     }
     return DateFormat('MMM d').format(time);
   }
 
-  String _formatDetailedTime(DateTime time, LanguageProvider languageProvider) {
-    final now = DateTime.now();
-    final difference = now.difference(time);
-    if (difference.inDays < 1) {
-      return '${_formatTime(time, languageProvider)} • ${DateFormat.jm().format(time)}';
+  String _formatDetailedTime(DateTime time, LanguageProvider lp) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inDays < 1) {
+      return '${_formatTime(time, lp)} • ${DateFormat.jm().format(time)}';
     }
     return DateFormat.yMMMMd().add_jm().format(time);
-  }
-
-  Color _getTypeColor(String type, ThemeData theme) {
-    switch (type.toLowerCase()) {
-      case 'alert': return Colors.red;
-      case 'reminder': return Colors.orange;
-      case 'info': return theme.primaryColor;
-      case 'success': return Colors.green;
-      case 'warning': return Colors.amber;
-      case 'update': return Colors.blue;
-      default: return theme.primaryColor;
-    }
   }
 }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "727698652799",
+    "project_id": "farmer-assistant-fbe78",
+    "storage_bucket": "farmer-assistant-fbe78.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:727698652799:android:5557628e7d077f1afac94a",
+        "android_client_info": {
+          "package_name": "com.daapp.farmer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvNpiie5puZAC1YMqrfp3cJs7LQoufoXg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

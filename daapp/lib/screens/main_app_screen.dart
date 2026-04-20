@@ -3,15 +3,17 @@ import 'package:provider/provider.dart';
 import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:farmer_assistant/services/notification_service.dart';
 import 'dashboard_screen.dart';
 import 'weather_screen.dart';
 import 'market_screen.dart';
 import 'disease_screen.dart';
+import 'community_screen.dart';
 import 'chatbot_screen.dart';
 import 'profile_screen.dart';
 import 'notifications_screen.dart';
-import 'about_screen.dart'; // new import
-import 'feedback_screen.dart'; // new import
+import 'about_screen.dart';
+import 'feedback_screen.dart';
 import 'settings_screen.dart';
 
 class MainAppScreen extends StatefulWidget {
@@ -21,31 +23,67 @@ class MainAppScreen extends StatefulWidget {
   State<MainAppScreen> createState() => _MainAppScreenState();
 }
 
-class _MainAppScreenState extends State<MainAppScreen> {
-  int _currentIndex = 0;
+class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserver {
+  int _currentIndex = 0; // start at Community? No, start at Home (index 0). We'll keep 0.
   final PageController _pageController = PageController();
   bool _showChatbotButton = true;
+  int _unreadCount = 0;
+  final NotificationService _notificationService = NotificationService();
+
+  // Global key to allow external refresh (e.g., from FCM handler)
+  static final GlobalKey<_MainAppScreenState> navigatorStateKey = GlobalKey();
 
   final List<Widget> _screens = [
     const DashboardScreen(),
     const WeatherScreen(),
+    const CommunityScreen(),   // new Community tab in the center
     const DiseaseDetectionScreen(),
     const MarketScreen(),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadUnreadCount();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadUnreadCount();
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.token == null) return;
+
+    final count = await _notificationService.getUnreadCount(authProvider.token!);
+    if (mounted && _unreadCount != count) {
+      setState(() {
+        _unreadCount = count;
+      });
+    }
+  }
+
+  // Public method to refresh badge from outside (called from main.dart when a notification arrives)
+  void refreshUnreadCount() {
+    _loadUnreadCount();
+  }
+
   void _onItemTapped(int index) {
     if (_currentIndex == index) return;
-
     setState(() {
       _currentIndex = index;
     });
-
     _pageController.animateToPage(
       index,
       duration: const Duration(milliseconds: 220),
@@ -57,7 +95,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
     setState(() {
       _showChatbotButton = false;
     });
-
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ChatbotScreen()),
@@ -70,7 +107,14 @@ class _MainAppScreenState extends State<MainAppScreen> {
     });
   }
 
-  // Localization methods
+  void _navigateToNotifications() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const NotificationsScreen()),
+    );
+    _loadUnreadCount();
+  }
+
   String _getLocalizedString(String key, LanguageProvider languageProvider) {
     return languageProvider.getLocalizedString(key);
   }
@@ -98,12 +142,14 @@ class _MainAppScreenState extends State<MainAppScreen> {
         : (isSmallScreen ? screenHeight * 0.024 : screenHeight * 0.025);
 
     return Scaffold(
+      key: navigatorStateKey, // assign global key
       appBar: _buildCustomAppBar(
         context,
         themeProvider,
         authProvider,
         languageProvider,
         screenHeight,
+        _unreadCount,
       ),
       body: Stack(
         children: [
@@ -120,7 +166,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
               children: _screens,
             ),
           ),
-
           if (_showChatbotButton)
             Positioned(
               right: screenWidth * 0.04,
@@ -168,6 +213,7 @@ class _MainAppScreenState extends State<MainAppScreen> {
     AuthProvider authProvider,
     LanguageProvider languageProvider,
     double screenHeight,
+    int unreadCount,
   ) {
     final user = authProvider.currentUser;
     final isDarkMode = themeProvider.isDarkMode;
@@ -204,27 +250,25 @@ class _MainAppScreenState extends State<MainAppScreen> {
                   color: isDarkMode ? Colors.white70 : Colors.grey[700],
                   size: screenHeight * 0.024,
                 ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const NotificationsScreen(),
-                    ),
-                  );
-                },
+                onPressed: _navigateToNotifications,
               ),
-              const Positioned(
-                right: 6,
-                top: 6,
-                child: CircleAvatar(
-                  radius: 6,
-                  backgroundColor: Colors.red,
-                  child: Text(
-                    '3',
-                    style: TextStyle(color: Colors.white, fontSize: 8),
+              if (unreadCount > 0)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: CircleAvatar(
+                    radius: 10,
+                    backgroundColor: Colors.red,
+                    child: Text(
+                      unreadCount > 99 ? '99+' : unreadCount.toString(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -279,7 +323,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Drag Handle
                 Container(
                   width: 40,
                   height: 4,
@@ -289,7 +332,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                // Menu Items
                 _buildMenuOption(
                   context,
                   Icons.settings_outlined,
@@ -305,7 +347,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
                     );
                   },
                 ),
-               
                 _buildMenuOption(
                   context,
                   Icons.feedback_outlined,
@@ -336,7 +377,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
                     );
                   },
                 ),
-                // Language Selector
                 _buildMenuOption(
                   context,
                   Icons.language_outlined,
@@ -347,7 +387,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
                     _showLanguageDialog(context, languageProvider);
                   },
                 ),
-                // Theme Toggle
                 Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Row(
@@ -576,8 +615,8 @@ class _MainAppScreenState extends State<MainAppScreen> {
               isSelected: _currentIndex == 1,
             ),
             _buildNavItem(
-              icon: Icons.camera_alt_outlined,
-              activeIcon: Icons.camera_alt,
+              icon: Icons.people_outline,
+              activeIcon: Icons.people,
               index: 2,
               theme: theme,
               isDarkMode: isDarkMode,
@@ -585,13 +624,22 @@ class _MainAppScreenState extends State<MainAppScreen> {
               isSelected: _currentIndex == 2,
             ),
             _buildNavItem(
-              icon: Icons.store_outlined,
-              activeIcon: Icons.store,
+              icon: Icons.camera_alt_outlined,
+              activeIcon: Icons.camera_alt,
               index: 3,
               theme: theme,
               isDarkMode: isDarkMode,
               iconSize: iconSize,
               isSelected: _currentIndex == 3,
+            ),
+            _buildNavItem(
+              icon: Icons.store_outlined,
+              activeIcon: Icons.store,
+              index: 4,
+              theme: theme,
+              isDarkMode: isDarkMode,
+              iconSize: iconSize,
+              isSelected: _currentIndex == 4,
             ),
           ],
         ),

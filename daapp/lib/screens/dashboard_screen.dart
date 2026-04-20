@@ -20,7 +20,6 @@ class DashboardScreen extends StatelessWidget {
         
         final marketPrices = MockData.getMarketPrices();
         
-        // Wait for auth provider to be initialized
         if (!authProvider.isInitialized) {
           return const Center(child: CircularProgressIndicator());
         }
@@ -37,81 +36,88 @@ class DashboardScreen extends StatelessWidget {
 
         final double baseFontSize = width * 0.04;
         final double sectionTitleFontSize = baseFontSize * 1.1;
-        final double largeHeadingSize = width * 0.06;
+        final double largeHeadingSize = width * 0.055;
         final double iconSizeSmall = width * 0.05;
-        final double iconSizeMedium = width * 0.07;
+        final double iconSizeMedium = width * 0.065;
         final double iconSizeLarge = width * 0.09;
 
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(width * 0.04),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildWelcomeCard(
-                context,
-                largeHeadingSize,
-                baseFontSize,
-                iconSizeLarge,
-                width,
-                userName,
-                userRegion,
-                languageProvider,
-              ),
-              SizedBox(height: height * 0.025),
+        return Scaffold(
+          backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
+          body: RefreshIndicator(
+            onRefresh: () async {
+              await weatherProvider.refreshWeather();
+            },
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(width * 0.04),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildWelcomeCard(
+                    context,
+                    largeHeadingSize,
+                    baseFontSize,
+                    iconSizeLarge,
+                    width,
+                    userName,
+                    userRegion,
+                    languageProvider,
+                  ),
+                  SizedBox(height: height * 0.025),
 
-              _buildQuickActions(
-                context,
-                sectionTitleFontSize,
-                iconSizeMedium,
-                iconSizeSmall,
-                width,
-                height,
-                isDarkMode,
-                languageProvider,
-              ),
-              SizedBox(height: height * 0.025),
+                  _buildQuickActions(
+                    context,
+                    sectionTitleFontSize,
+                    iconSizeMedium,
+                    iconSizeSmall,
+                    width,
+                    height,
+                    isDarkMode,
+                    languageProvider,
+                  ),
+                  SizedBox(height: height * 0.025),
 
-              // Weather Overview with real data
-              weatherProvider.isLoading
-                  ? _buildWeatherLoading(width, height, isDarkMode)
-                  : weatherProvider.error != null
-                      ? _buildWeatherError(context, width, height, isDarkMode, languageProvider, weatherProvider)
-                      : _buildWeatherOverview(
-                          context,
-                          weatherProvider.forecast,
-                          sectionTitleFontSize,
-                          baseFontSize,
-                          iconSizeMedium,
-                          width,
-                          isDarkMode,
-                          languageProvider,
-                          weatherProvider.currentWeather,
-                        ),
-              SizedBox(height: height * 0.025),
+                  weatherProvider.isLoading
+                      ? _buildWeatherLoading(width, height, isDarkMode)
+                      : weatherProvider.error != null
+                          ? _buildWeatherError(context, width, height, isDarkMode, languageProvider, weatherProvider)
+                          : _buildWeatherOverview(
+                              context,
+                              weatherProvider.forecast,
+                              sectionTitleFontSize,
+                              baseFontSize,
+                              iconSizeMedium,
+                              width,
+                              isDarkMode,
+                              languageProvider,
+                              weatherProvider.currentWeather,
+                            ),
+                  SizedBox(height: height * 0.025),
 
-              _buildMarketOverview(
-                context,
-                marketPrices,
-                sectionTitleFontSize,
-                baseFontSize,
-                width,
-                isDarkMode,
-                languageProvider,
-                userLanguage,
-              ),
-              SizedBox(height: height * 0.025),
+                  _buildMarketOverview(
+                    context,
+                    marketPrices,
+                    sectionTitleFontSize,
+                    baseFontSize,
+                    width,
+                    isDarkMode,
+                    languageProvider,
+                    userLanguage,
+                  ),
+                  SizedBox(height: height * 0.025),
 
-              _buildRecentActivities(
-                context,
-                sectionTitleFontSize,
-                baseFontSize,
-                iconSizeSmall,
-                width,
-                isDarkMode,
-                languageProvider,
+                  _buildRecentActivities(
+                    context,
+                    sectionTitleFontSize,
+                    baseFontSize,
+                    iconSizeSmall,
+                    width,
+                    isDarkMode,
+                    languageProvider,
+                  ),
+                  SizedBox(height: height * 0.05),
+                ],
               ),
-              SizedBox(height: height * 0.05),
-            ],
+            ),
           ),
         );
       },
@@ -156,7 +162,7 @@ class DashboardScreen extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
         color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
           width: 1.5,
@@ -211,7 +217,6 @@ class DashboardScreen extends StatelessWidget {
     final hour = DateTime.now().hour;
     final currentLanguage = languageProvider.currentLanguage;
 
-    // Get localized greeting
     String greeting;
     if (hour < 12) {
       greeting = _getLocalizedGreeting('morning', currentLanguage);
@@ -221,7 +226,6 @@ class DashboardScreen extends StatelessWidget {
       greeting = _getLocalizedGreeting('evening', currentLanguage);
     }
 
-    // Get localized date format
     String dateString;
     try {
       final localeString = _getValidLocaleString(currentLanguage);
@@ -232,103 +236,84 @@ class DashboardScreen extends StatelessWidget {
       dateString = dateFormat.format(DateTime.now());
     }
 
-    // Get localized region name
     final localizedRegion = _getLocalizedRegion(userRegion, currentLanguage);
 
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primaryGreen, AppColors.secondaryGreen],
-        ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryGreen.withOpacity(0.3),
+            color: Colors.black.withOpacity(0.1),
             blurRadius: 15,
             offset: const Offset(0, 5),
           ),
         ],
+        image: DecorationImage(
+          image: AssetImage('assets/images/card_background.jpg'),
+          fit: BoxFit.cover,
+          colorFilter: ColorFilter.mode(
+            Colors.black.withOpacity(0.3),
+            BlendMode.darken,
+          ),
+        ),
       ),
       child: Padding(
         padding: EdgeInsets.all(width * 0.05),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              '$greeting, $userName!',
+              style: TextStyle(
+                fontSize: largeHeadingSize,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(height: width * 0.01),
+            Text(
+              dateString,
+              style: TextStyle(
+                fontSize: baseFontSize * 0.85,
+                color: Colors.white.withOpacity(0.9),
+              ),
+            ),
+            SizedBox(height: width * 0.02),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$greeting, $userName!',
-                        style: TextStyle(
-                          fontSize: largeHeadingSize,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: width * 0.01),
-                      Text(
-                        dateString,
-                        style: TextStyle(
-                          fontSize: baseFontSize * 0.9,
-                          color: Colors.white.withOpacity(0.9),
-                        ),
-                      ),
-                      SizedBox(height: width * 0.02),
-                      Row(
-                        children: [
-                          Icon(Icons.location_on, size: baseFontSize, color: Colors.white.withOpacity(0.8)),
-                          SizedBox(width: width * 0.01),
-                          Text(
-                            localizedRegion,
-                            style: TextStyle(
-                              fontSize: baseFontSize * 0.8,
-                              color: Colors.white.withOpacity(0.9),
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: width * 0.03),
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: width * 0.03, vertical: width * 0.015),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.trending_up, color: Colors.white, size: baseFontSize * 0.9),
-                            SizedBox(width: width * 0.015),
-                            Text(
-                              _getLocalizedString('farm_insights_ready', languageProvider),
-                              style: TextStyle(
-                                fontSize: baseFontSize * 0.8,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                Icon(Icons.location_on, size: baseFontSize, color: Colors.white.withOpacity(0.8)),
+                SizedBox(width: width * 0.01),
+                Text(
+                  localizedRegion,
+                  style: TextStyle(
+                    fontSize: baseFontSize * 0.8,
+                    color: Colors.white.withOpacity(0.9),
                   ),
-                ),
-                Container(
-                  width: iconSizeLarge * 1.3,
-                  height: iconSizeLarge * 1.3,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(Icons.agriculture, size: iconSizeLarge, color: Colors.white),
                 ),
               ],
+            ),
+            SizedBox(height: width * 0.03),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: width * 0.03, vertical: width * 0.015),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.trending_up, color: Colors.white, size: baseFontSize * 0.9),
+                  SizedBox(width: width * 0.015),
+                  Text(
+                    _getLocalizedString('farm_insights_ready', languageProvider),
+                    style: TextStyle(
+                      fontSize: baseFontSize * 0.8,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -346,132 +331,104 @@ class DashboardScreen extends StatelessWidget {
     bool isDarkMode,
     LanguageProvider languageProvider,
   ) {
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: height * 0.2,
-        minHeight: height * 0.18,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: width * 0.02),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _getLocalizedString('quick_actions', languageProvider),
-                  style: TextStyle(
-                    fontSize: titleFontSize,
-                    fontWeight: FontWeight.w700,
-                    color: isDarkMode ? Colors.white : Colors.black,
-                  ),
+    final actions = [
+      {'icon': Icons.cloud, 'label': 'weather', 'color': Colors.blue, 'route': '/weather'},
+      {'icon': Icons.trending_up, 'label': 'market', 'color': Colors.green, 'route': '/market'},
+      {'icon': Icons.camera_alt, 'label': 'disease', 'color': Colors.red, 'route': '/disease'},
+      {'icon': Icons.chat, 'label': 'assistant', 'color': Colors.purple, 'route': '/chatbot'},
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: width * 0.02),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _getLocalizedString('quick_actions', languageProvider),
+                style: TextStyle(
+                  fontSize: titleFontSize,
+                  fontWeight: FontWeight.w700,
+                  color: isDarkMode ? Colors.white : Colors.black,
                 ),
-                IconButton(
-                  onPressed: () {},
-                  icon: Icon(Icons.more_horiz, size: iconSizeSmall * 1.2),
-                  color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: height * 0.01),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: width * 0.02),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildCompactActionButton(
-                    context,
-                    Icons.cloud,
-                    _getLocalizedString('weather', languageProvider),
-                    Colors.blue,
-                    iconSizeMedium,
-                    width,
-                  ),
-                  _buildCompactActionButton(
-                    context,
-                    Icons.trending_up,
-                    _getLocalizedString('market', languageProvider),
-                    Colors.green,
-                    iconSizeMedium,
-                    width,
-                  ),
-                  _buildCompactActionButton(
-                    context,
-                    Icons.camera_alt,
-                    _getLocalizedString('disease', languageProvider),
-                    Colors.red,
-                    iconSizeMedium,
-                    width,
-                  ),
-                  _buildCompactActionButton(
-                    context,
-                    Icons.chat,
-                    _getLocalizedString('assistant', languageProvider),
-                    Colors.purple,
-                    iconSizeMedium,
-                    width,
-                  ),
-                ],
               ),
-            ),
+              IconButton(
+                onPressed: () {},
+                icon: Icon(Icons.more_horiz, size: iconSizeSmall * 1.2),
+                color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCompactActionButton(
-    BuildContext context,
-    IconData icon,
-    String label,
-    Color color,
-    double iconSize,
-    double width,
-  ) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      width: width * 0.2,
-      height: width * 0.24,
-      decoration: BoxDecoration(
-        color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-          width: 1,
         ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: iconSize * 1.2,
-            height: iconSize * 1.2,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: iconSize),
+        SizedBox(height: height * 0.01),
+        SizedBox(
+          height: height * 0.14,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: actions.length,
+            itemBuilder: (context, index) {
+              final action = actions[index];
+              final icon = action['icon'] as IconData;
+              final label = action['label'] as String;
+              final color = action['color'] as Color;
+              return GestureDetector(
+                onTap: () {
+                  // Navigate to respective screen
+                },
+                child: Container(
+                  width: width * 0.22,
+                  margin: EdgeInsets.only(right: width * 0.04),
+                  decoration: BoxDecoration(
+                    color: isDarkMode ? Colors.grey.shade900 : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.03),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: iconSizeMedium * 1.1,
+                        height: iconSizeMedium * 1.1,
+                        decoration: BoxDecoration(
+                          color: color.withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, color: color, size: iconSizeMedium),
+                      ),
+                      SizedBox(height: width * 0.015),
+                      Text(
+                        _getLocalizedString(label, languageProvider),
+                        style: TextStyle(
+                          fontSize: width * 0.032,
+                          fontWeight: FontWeight.w600,
+                          color: isDarkMode ? Colors.grey.shade300 : Colors.grey.shade700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-          SizedBox(height: width * 0.015),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: width * 0.032,
-              fontWeight: FontWeight.w600,
-              color: isDarkMode ? Colors.grey.shade300 : Colors.grey.shade700,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -532,103 +489,21 @@ class DashboardScreen extends StatelessWidget {
                     final weather = weatherData[index];
                     final date = DateTime.now().add(Duration(days: index));
                     final localizedCondition = _getLocalizedWeatherCondition(weather.condition, languageProvider.currentLanguage);
-                    return _buildWeatherCard(
-                      weather,
-                      index == 0,
-                      isDarkMode,
-                      baseFontSize,
-                      iconSizeMedium,
-                      width,
-                      localizedCondition,
-                      languageProvider,
-                      date,
+                    return _AnimatedWeatherCard(
+                      weather: weather,
+                      isToday: index == 0,
+                      isDarkMode: isDarkMode,
+                      baseFontSize: baseFontSize,
+                      iconSize: iconSizeMedium,
+                      width: width,
+                      localizedCondition: localizedCondition,
+                      languageProvider: languageProvider,
+                      date: date,
                     );
                   },
                 ),
         ),
       ],
-    );
-  }
-
-  Widget _buildWeatherCard(
-    Weather weather,
-    bool isToday,
-    bool isDarkMode,
-    double baseFontSize,
-    double iconSize,
-    double width,
-    String localizedCondition,
-    LanguageProvider languageProvider,
-    DateTime date,
-  ) {
-    Color cardColor = const Color(0xFFF5F5F5);
-    if (weather.condition.toLowerCase().contains('sun') || weather.condition.toLowerCase().contains('clear')) {
-      cardColor = const Color(0xFFFFF3E0);
-    } else if (weather.condition.toLowerCase().contains('rain')) {
-      cardColor = const Color(0xFFE3F2FD);
-    }
-    if (isDarkMode) cardColor = Colors.grey.shade900.withOpacity(0.7);
-
-    final day = _getLocalizedDayFromDate(date, languageProvider.currentLanguage);
-
-    return Container(
-      width: 120,
-      margin: const EdgeInsets.only(right: 12),
-      padding: EdgeInsets.all(width * 0.03),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isToday ? _getLocalizedString('today', languageProvider) : day,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: baseFontSize * 0.8,
-                  color: isToday ? AppColors.primaryGreen : (isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: width * 0.015),
-              Text(_getWeatherIcon(weather.condition), style: TextStyle(fontSize: iconSize)),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${weather.temperature.round()}°C',
-                style: TextStyle(
-                  fontSize: baseFontSize * 1.2,
-                  fontWeight: FontWeight.w800,
-                  color: isDarkMode ? Colors.white : Colors.black,
-                ),
-              ),
-              SizedBox(height: width * 0.005),
-              Text(
-                localizedCondition,
-                style: TextStyle(
-                  fontSize: baseFontSize * 0.75,
-                  color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
@@ -669,8 +544,13 @@ class DashboardScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Column(
-          children: marketPrices.take(3).map((price) {
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: marketPrices.take(3).length,
+          separatorBuilder: (_, __) => SizedBox(height: width * 0.02),
+          itemBuilder: (context, index) {
+            final price = marketPrices[index];
             final localizedCrop = _getLocalizedCrop(price.crop, userLanguage);
             final localizedMarket = _getLocalizedMarket(price.market, userLanguage);
             final localizedTrend = _getLocalizedTrend(price.trend, languageProvider);
@@ -685,7 +565,7 @@ class DashboardScreen extends StatelessWidget {
               localizedTrend,
               languageProvider,
             );
-          }).toList(),
+          },
         ),
       ],
     );
@@ -708,30 +588,36 @@ class DashboardScreen extends StatelessWidget {
             : Colors.orange;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
           width: 1.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Padding(
         padding: EdgeInsets.all(width * 0.03),
         child: Row(
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 color: trendColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Center(
                 child: Text(
                   localizedCrop[0],
-                  style: TextStyle(fontSize: baseFontSize, fontWeight: FontWeight.w800, color: trendColor),
+                  style: TextStyle(fontSize: baseFontSize, fontWeight: FontWeight.bold, color: trendColor),
                 ),
               ),
             ),
@@ -744,7 +630,7 @@ class DashboardScreen extends StatelessWidget {
                     localizedCrop,
                     style: TextStyle(
                       fontSize: baseFontSize * 1.05,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.bold,
                       color: isDarkMode ? Colors.white : Colors.black,
                     ),
                   ),
@@ -766,7 +652,7 @@ class DashboardScreen extends StatelessWidget {
                   '${price.price} ${_getLocalizedString(price.unit, languageProvider)}',
                   style: TextStyle(
                     fontSize: baseFontSize * 1.1,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.bold,
                     color: AppColors.primaryGreen,
                   ),
                 ),
@@ -775,11 +661,11 @@ class DashboardScreen extends StatelessWidget {
                   padding: EdgeInsets.symmetric(horizontal: width * 0.02, vertical: width * 0.005),
                   decoration: BoxDecoration(
                     color: trendColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(30),
                   ),
                   child: Text(
                     localizedTrend,
-                    style: TextStyle(color: trendColor, fontSize: baseFontSize * 0.75, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: trendColor, fontSize: baseFontSize * 0.7, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -799,6 +685,12 @@ class DashboardScreen extends StatelessWidget {
     bool isDarkMode,
     LanguageProvider languageProvider,
   ) {
+    final activities = [
+      {'icon': Icons.camera_alt, 'title': 'disease_detection', 'subtitle': 'disease_detected_maize', 'time': '2_hours_ago', 'color': Colors.red},
+      {'icon': Icons.trending_up, 'title': 'price_alert', 'subtitle': 'maize_price_increased', 'time': '5_hours_ago', 'color': Colors.green},
+      {'icon': Icons.cloud, 'title': 'weather_update', 'subtitle': 'rain_expected_tomorrow', 'time': '1_day_ago', 'color': Colors.blue},
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -817,52 +709,40 @@ class DashboardScreen extends StatelessWidget {
         Container(
           decoration: BoxDecoration(
             color: isDarkMode ? Colors.grey.shade900 : Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
               width: 1.5,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.03),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Padding(
             padding: EdgeInsets.all(width * 0.04),
             child: Column(
-              children: [
-                _buildActivityItem(
-                  Icons.camera_alt,
-                  _getLocalizedString('disease_detection', languageProvider),
-                  _getLocalizedString('disease_detected_maize', languageProvider),
-                  _getLocalizedTimeAgo('2_hours_ago', languageProvider),
-                  Colors.red,
-                  iconSizeSmall,
-                  baseFontSize,
-                  width,
-                  isDarkMode,
-                ),
-                SizedBox(height: width * 0.05),
-                _buildActivityItem(
-                  Icons.trending_up,
-                  _getLocalizedString('price_alert', languageProvider),
-                  _getLocalizedString('maize_price_increased', languageProvider),
-                  _getLocalizedTimeAgo('5_hours_ago', languageProvider),
-                  Colors.green,
-                  iconSizeSmall,
-                  baseFontSize,
-                  width,
-                  isDarkMode,
-                ),
-                SizedBox(height: width * 0.05),
-                _buildActivityItem(
-                  Icons.cloud,
-                  _getLocalizedString('weather_update', languageProvider),
-                  _getLocalizedString('rain_expected_tomorrow', languageProvider),
-                  _getLocalizedTimeAgo('1_day_ago', languageProvider),
-                  Colors.blue,
-                  iconSizeSmall,
-                  baseFontSize,
-                  width,
-                  isDarkMode,
-                ),
-              ],
+              children: activities.map((activity) {
+                return Column(
+                  children: [
+                    _buildActivityItem(
+                      activity['icon'] as IconData,
+                      _getLocalizedString(activity['title'] as String, languageProvider),
+                      _getLocalizedString(activity['subtitle'] as String, languageProvider),
+                      _getLocalizedTimeAgo(activity['time'] as String, languageProvider),
+                      activity['color'] as Color,
+                      iconSizeSmall,
+                      baseFontSize,
+                      width,
+                      isDarkMode,
+                    ),
+                    if (activity != activities.last) SizedBox(height: width * 0.05),
+                  ],
+                );
+              }).toList(),
             ),
           ),
         ),
@@ -884,11 +764,11 @@ class DashboardScreen extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           decoration: BoxDecoration(
             color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Icon(icon, color: color, size: iconSize),
         ),
@@ -901,7 +781,7 @@ class DashboardScreen extends StatelessWidget {
                 title,
                 style: TextStyle(
                   fontSize: width * 0.038,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: isDarkMode ? Colors.white : Colors.black,
                 ),
               ),
@@ -912,6 +792,8 @@ class DashboardScreen extends StatelessWidget {
                   fontSize: width * 0.032,
                   color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -928,7 +810,7 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  // ---------- Helper methods ----------
+  // ---------- Helper methods (unchanged) ----------
   String _getLocalizedString(String key, LanguageProvider languageProvider) {
     return languageProvider.getLocalizedString(key);
   }
@@ -1101,5 +983,225 @@ class DashboardScreen extends StatelessWidget {
 
   String _getLocalizedTimeAgo(String timeKey, LanguageProvider languageProvider) {
     return languageProvider.getLocalizedString(timeKey);
+  }
+}
+
+// Animated weather card with custom animations and background colors
+class _AnimatedWeatherCard extends StatefulWidget {
+  final Weather weather;
+  final bool isToday;
+  final bool isDarkMode;
+  final double baseFontSize;
+  final double iconSize;
+  final double width;
+  final String localizedCondition;
+  final LanguageProvider languageProvider;
+  final DateTime date;
+
+  const _AnimatedWeatherCard({
+    required this.weather,
+    required this.isToday,
+    required this.isDarkMode,
+    required this.baseFontSize,
+    required this.iconSize,
+    required this.width,
+    required this.localizedCondition,
+    required this.languageProvider,
+    required this.date,
+  });
+
+  @override
+  State<_AnimatedWeatherCard> createState() => _AnimatedWeatherCardState();
+}
+
+class _AnimatedWeatherCardState extends State<_AnimatedWeatherCard>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Color _getBackgroundColor() {
+    final condition = widget.weather.condition.toLowerCase();
+    if (widget.isDarkMode) {
+      if (condition.contains('sun') || condition.contains('clear')) {
+        return Colors.orange.shade900.withOpacity(0.4);
+      } else if (condition.contains('rain')) {
+        return Colors.blue.shade900.withOpacity(0.5);
+      } else if (condition.contains('cloud') || condition.contains('part')) {
+        return Colors.grey.shade800;
+      } else {
+        return Colors.grey.shade900;
+      }
+    } else {
+      if (condition.contains('sun') || condition.contains('clear')) {
+        return const Color(0xFFFFF3E0); // Light orange/cream
+      } else if (condition.contains('rain')) {
+        return const Color(0xFFE3F2FD); // Light blue
+      } else if (condition.contains('cloud') || condition.contains('part')) {
+        return const Color(0xFFF5F5F5); // Light grey
+      } else {
+        return Colors.white;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final condition = widget.weather.condition.toLowerCase();
+    final isSunny = condition.contains('sun') || condition.contains('clear');
+    final isRainy = condition.contains('rain');
+    final isCloudy = condition.contains('cloud') || condition.contains('part');
+
+    Widget animatedIcon;
+    if (isSunny) {
+      animatedIcon = AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return Transform.rotate(
+            angle: _controller.value * 2 * 3.14159,
+            child: child,
+          );
+        },
+        child: const Text('☀️', style: TextStyle(fontSize: 32)),
+      );
+    } else if (isRainy) {
+      animatedIcon = AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return Opacity(
+            opacity: 0.5 + _controller.value * 0.5,
+            child: const Text('🌧️', style: TextStyle(fontSize: 32)),
+          );
+        },
+      );
+    } else if (isCloudy) {
+      animatedIcon = AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return Transform.translate(
+            offset: Offset(_controller.value * 10, 0),
+            child: const Text('☁️', style: TextStyle(fontSize: 32)),
+          );
+        },
+      );
+    } else {
+      animatedIcon = Text(_getWeatherIcon(widget.weather.condition), style: const TextStyle(fontSize: 32));
+    }
+
+    final day = _getLocalizedDayFromDate(widget.date, widget.languageProvider.currentLanguage);
+    final backgroundColor = _getBackgroundColor();
+
+    return Container(
+      width: 100, // reduced width
+      margin: const EdgeInsets.only(right: 12),
+      padding: EdgeInsets.all(widget.width * 0.03),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: widget.isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                widget.isToday ? _getLocalizedString('today', widget.languageProvider) : day,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: widget.baseFontSize * 0.8,
+                  color: widget.isToday ? AppColors.primaryGreen : (widget.isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              animatedIcon,
+            ],
+          ),
+          SizedBox(height: widget.width * 0.02),
+          Text(
+            '${widget.weather.temperature.round()}°C',
+            style: TextStyle(
+              fontSize: widget.baseFontSize * 1.2,
+              fontWeight: FontWeight.bold,
+              color: widget.isDarkMode ? Colors.white : Colors.black,
+            ),
+          ),
+          SizedBox(height: widget.width * 0.005),
+          Text(
+            widget.localizedCondition,
+            style: TextStyle(
+              fontSize: widget.baseFontSize * 0.7,
+              color: widget.isDarkMode ? Colors.grey.shade400 : Colors.grey.shade600,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getLocalizedString(String key, LanguageProvider lp) {
+    return lp.getLocalizedString(key);
+  }
+
+  String _getLocalizedDayFromDate(DateTime date, Language language) {
+    final dayAbbr = DateFormat('E').format(date);
+    final dayMap = {
+      'Mon': {'english': 'Mon', 'amharic': 'ሰኞ', 'afanOromo': 'Wiixata'},
+      'Tue': {'english': 'Tue', 'amharic': 'ማክሰኞ', 'afanOromo': 'Qibxata'},
+      'Wed': {'english': 'Wed', 'amharic': 'ረቡዕ', 'afanOromo': 'Roobii'},
+      'Thu': {'english': 'Thu', 'amharic': 'ሐሙስ', 'afanOromo': 'Kamiisa'},
+      'Fri': {'english': 'Fri', 'amharic': 'ዓርብ', 'afanOromo': 'Jimaata'},
+      'Sat': {'english': 'Sat', 'amharic': 'ቅዳሜ', 'afanOromo': 'Sanbata'},
+      'Sun': {'english': 'Sun', 'amharic': 'እሑድ', 'afanOromo': 'Dilbata'},
+    };
+    if (dayMap.containsKey(dayAbbr)) {
+      switch (language) {
+        case Language.english:
+          return dayMap[dayAbbr]!['english']!;
+        case Language.amharic:
+          return dayMap[dayAbbr]!['amharic']!;
+        case Language.afanOromo:
+          return dayMap[dayAbbr]!['afanOromo']!;
+      }
+    }
+    return dayAbbr;
+  }
+
+  String _getWeatherIcon(String condition) {
+    condition = condition.toLowerCase();
+    if (condition.contains('sun') || condition.contains('clear')) return '☀️';
+    if (condition.contains('rain')) return '🌧️';
+    if (condition.contains('cloud')) return '☁️';
+    if (condition.contains('part')) return '⛅';
+    if (condition.contains('thunder') || condition.contains('storm')) return '⚡';
+    return '🌡️';
   }
 }
