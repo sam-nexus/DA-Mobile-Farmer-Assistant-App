@@ -1,4 +1,6 @@
+import 'dart:ui' as ui show PlatformDispatcher;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'; // for kDebugMode
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,12 +17,38 @@ import 'package:farmer_assistant/theme/app_theme.dart';
 import 'package:farmer_assistant/providers/weather_provider.dart';
 import 'package:farmer_assistant/services/notification_service.dart';
 import 'package:farmer_assistant/screens/notifications_screen.dart';
+import 'package:farmer_assistant/screens/login_screen.dart';
 
 // Global navigator key to navigate from background messages
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
+  // Ensure Flutter binding is initialized before any async calls
   WidgetsFlutterBinding.ensureInitialized();
+
+  // ------------------------------------------------------------
+  // Global error handler – catches all uncaught Flutter errors
+  // ------------------------------------------------------------
+  FlutterError.onError = (FlutterErrorDetails details) {
+    // Print to console with full stack trace
+    FlutterError.dumpErrorToConsole(details);
+    // Optionally show a dialog (only in debug mode)
+    if (kDebugMode) {
+      // You could add a dialog here, but console is sufficient
+    }
+  };
+
+  // Catch asynchronous errors (e.g., from Future, Timer, etc.)
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    print('═══════════════════════════════════════════════════════════');
+    print('Uncaught asynchronous error:');
+    print('Error: $error');
+    print('Stack trace: $stack');
+    print('═══════════════════════════════════════════════════════════');
+    // Return true to prevent the error from being treated as unhandled
+    return true;
+  };
+  // ------------------------------------------------------------
 
   // Initialize Firebase
   await Firebase.initializeApp();
@@ -168,7 +196,7 @@ class FarmerAssistantApp extends StatelessWidget {
     return Consumer2<ThemeProvider, LanguageProvider>(
       builder: (context, themeProvider, languageProvider, child) {
         return MaterialApp(
-          title: 'AI Farmer Assistant',
+          title: 'DA Mobile',
           debugShowCheckedModeBanner: false,
           navigatorKey: navigatorKey,
           theme: AppTheme.lightTheme,
@@ -298,7 +326,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      'Farmer Assistant',
+                      'DA Mobile',
                       style: TextStyle(
                         fontSize: size.width * 0.055,
                         fontWeight: FontWeight.bold,

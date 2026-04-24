@@ -17,7 +17,20 @@ class MarketService {
       final response = await http.get(Uri.parse('$_baseUrl$_endpoint'));
 
       if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
+        final dynamic decoded = json.decode(response.body);
+        List<dynamic> data;
+
+        // Handle both array and object responses
+        if (decoded is List) {
+          data = decoded;
+        } else if (decoded is Map<String, dynamic> && decoded.containsKey('data')) {
+          data = decoded['data'] as List<dynamic>;
+        } else if (decoded is Map<String, dynamic> && decoded.containsKey('prices')) {
+          data = decoded['prices'] as List<dynamic>;
+        } else {
+          throw Exception('Unexpected API response format');
+        }
+
         final List<MarketPrice> prices = data.map((json) => _parseMarketPrice(json)).toList();
         await _cacheRawData(data);
         return prices;
@@ -25,10 +38,9 @@ class MarketService {
         throw Exception('Failed to load market prices: ${response.statusCode}');
       }
     } catch (e) {
-      // On network error, try to return cached data
       final cached = await getCachedMarketPrices();
       if (cached != null) return cached;
-      rethrow; // or return empty list if you prefer
+      rethrow;
     }
   }
 
@@ -39,7 +51,7 @@ class MarketService {
     if (timestamp == null) return null;
 
     final age = DateTime.now().millisecondsSinceEpoch - timestamp;
-    if (age > cacheValidity.inMilliseconds) return null; // cache expired
+    if (age > cacheValidity.inMilliseconds) return null;
 
     final cachedJson = prefs.getString(_cacheKey);
     if (cachedJson == null) return null;
@@ -57,16 +69,14 @@ class MarketService {
 
   /// Parse a single market price entry from API.
   MarketPrice _parseMarketPrice(Map<String, dynamic> json) {
-    final cropName = json['cropName'] ?? 'Unknown';
-    final pricePerQuintal = (json['pricePerQuintal'] as num?)?.toDouble() ?? 0.0;
-    final previousPrice = (json['previousPrice'] as num?)?.toDouble() ?? pricePerQuintal;
+    final cropName = json['cropName'] ?? json['crop'] ?? 'Unknown';
+    final pricePerQuintal = (json['pricePerQuintal'] ?? json['price'] ?? 0).toDouble();
+    final previousPrice = (json['previousPrice'] ?? pricePerQuintal).toDouble();
     final change = pricePerQuintal - previousPrice;
     final changePercentage = previousPrice != 0 ? (change / previousPrice) * 100 : 0.0;
 
-    // Convert from per quintal to per kg (1 quintal = 100 kg)
     final pricePerKg = pricePerQuintal / 100;
 
-    // Build trend string
     String trend;
     if (changePercentage > 0) {
       trend = '↑ ${changePercentage.toStringAsFixed(1)}%';

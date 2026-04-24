@@ -72,7 +72,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (success) {
       final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
-      languageProvider.setLanguage(languageProvider.fromString(_selectedLanguage));
+      final userLanguage = authProvider.currentUser?.language ?? 'English';
+      languageProvider.setLanguage(languageProvider.fromString(userLanguage));
 
       _showSnackBar(context, 'registration_success', backgroundColor: Colors.green);
       Navigator.pushAndRemoveUntil(

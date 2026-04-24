@@ -5,6 +5,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/user.dart';
+import '../main.dart';
+import '../screens/login_screen.dart';
 import '../services/notification_service.dart';
 
 class AuthProvider with ChangeNotifier {
@@ -58,6 +60,7 @@ class AuthProvider with ChangeNotifier {
             email: userEmail,
             region: userRegion ?? 'Addis Ababa',
             language: userLanguage ?? 'English',
+            authorRole: prefs.getString('author_role') ?? 'Farmer',
             profileImage: userImage ?? 'https://i.pravatar.cc/300',
             registrationDate: registrationDate != null
                 ? DateTime.parse(registrationDate)
@@ -76,7 +79,6 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ---------- LOGIN (FIXED) ----------
   Future<bool> login(String phone, String password) async {
     try {
       _isLoading = true;
@@ -84,6 +86,8 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
 
       final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
+
+      // Validate phone number length
       if (cleanedPhone.length != 10) {
         _errorMessage = 'Phone number must be 10 digits';
         _isLoading = false;
@@ -91,54 +95,108 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
+      // Validate phone number prefix (must start with 09 or 07)
+      if (!cleanedPhone.startsWith('09') && !cleanedPhone.startsWith('07')) {
+        _errorMessage = 'Phone number must start with 09 or 07';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      final url = Uri.parse('$_apiUrl/auth/farmer/login');
+      debugPrint('Login URL: $url');
+
       final response = await http.post(
-        Uri.parse('$_apiUrl/auth/farmer/login'),
+        url,
         headers: {'Content-Type': 'application/json'},
         body: json.encode({'phone': cleanedPhone, 'password': password}),
       );
+
+      debugPrint('Login status: ${response.statusCode}');
+      debugPrint(
+        'Login body preview: ${response.body.substring(0, response.body.length > 200 ? 200 : response.body.length)}',
+      );
+
+      // Check if the response is HTML (e.g., 502 error page)
+      final contentType = response.headers['content-type'] ?? '';
+      if (contentType.contains('text/html') ||
+          response.body.trim().startsWith('<')) {
+        _errorMessage =
+            'Server error (${response.statusCode}). Please try again later.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
 
       Map<String, dynamic> data = {};
       try {
         data = json.decode(response.body);
       } catch (e) {
-        // ignore
+        _errorMessage = 'Invalid server response. Please contact support.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
       }
 
       if (response.statusCode == 200) {
-        // Extract token
-        _token = data['token'] ?? data['accessToken'];
+        // Extract token from top level
+        _token = data['token'];
 
-        // Build user object from response
+        // Extract farmer object
+        final farmer = data['farmer'] as Map<String, dynamic>?;
+        if (farmer == null) {
+          _errorMessage = 'Invalid response: missing farmer data.';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+
+        // Get user details from farmer object
+        final userId =
+            farmer['id']?.toString() ??
+            DateTime.now().millisecondsSinceEpoch.toString();
+        final userName = farmer['name']?.toString() ?? 'Farmer';
+        final userPhone = farmer['phone']?.toString() ?? cleanedPhone;
+
         _currentUser = User(
-          id: data['farmerId']?.toString() ??
-              DateTime.now().millisecondsSinceEpoch.toString(),
-          name: data['full_name'] ?? 'Farmer',
-          phone: cleanedPhone,
-          email: data['email'],
-          region: data['region'] ?? 'Addis Ababa',
-          language: data['language'] ?? 'English',
-          profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
-          registrationDate: data['registrationDate'] != null
-              ? DateTime.parse(data['registrationDate'])
-              : DateTime.now(),
+          id: userId,
+          name: userName,
+          phone: userPhone,
+          email: null, // not provided in this response
+          region: 'Addis Ababa', // default
+          language: 'English', // default
+          authorRole: farmer['author_role'] ?? 'Farmer',
+          profileImage: 'https://i.pravatar.cc/300', // default
+          registrationDate: DateTime.now(),
         );
         await _saveUserToPrefs(_currentUser!, token: _token);
-
-        // Register FCM token after successful login
         await _registerFcmToken();
 
+        _isInitialized = true;
         _isLoading = false;
         notifyListeners();
         return true;
       } else {
         _errorMessage =
-            data['message'] ?? 'Login failed. Please check your credentials.';
+            data['message'] ??
+            'Login failed (${response.statusCode}). Please check your credentials.';
         _isLoading = false;
         notifyListeners();
         return false;
       }
     } catch (e) {
-      _errorMessage = 'Network error. Please try again.';
+      debugPrint('Login error: $e');
+      // Provide more specific error messages based on exception type
+      if (e.toString().contains('SocketException') ||
+          e.toString().contains('Connection refused') ||
+          e.toString().contains('Failed host lookup')) {
+        _errorMessage =
+            'Unable to connect to server. Please check your internet connection.';
+      } else if (e.toString().contains('TimeoutException')) {
+        _errorMessage = 'Connection timeout. Please try again.';
+      } else {
+        _errorMessage = 'Network error. Please try again.';
+      }
       _isLoading = false;
       notifyListeners();
       return false;
@@ -159,6 +217,7 @@ class AuthProvider with ChangeNotifier {
       _errorMessage = null;
       notifyListeners();
 
+      // Phone validation
       final cleanedPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
       if (cleanedPhone.length != 10) {
         _errorMessage = 'Phone number must be 10 digits';
@@ -166,14 +225,52 @@ class AuthProvider with ChangeNotifier {
         notifyListeners();
         return false;
       }
+      if (!cleanedPhone.startsWith('09') && !cleanedPhone.startsWith('07')) {
+        _errorMessage = 'Phone number must start with 09 or 07';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      // Name validation – only letters and spaces
+      final nameTrimmed = name.trim();
+      if (nameTrimmed.isEmpty) {
+        _errorMessage = 'Name cannot be empty';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(nameTrimmed)) {
+        _errorMessage = 'Name must contain only letters and spaces';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      // Email validation (if provided)
+      if (email != null && email.trim().isNotEmpty) {
+        final emailTrimmed = email.trim();
+        // Basic email regex: letters/numbers/dots/underscores/hyphens before @,
+        // then domain with at least one dot.
+        if (!RegExp(
+          r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+        ).hasMatch(emailTrimmed)) {
+          _errorMessage = 'Please enter a valid email address';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+      }
 
       final response = await http.post(
         Uri.parse('$_apiUrl/auth/farmer/register'),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
-          'name': name,
+          'name': nameTrimmed,
           'phone': cleanedPhone,
-          'email': email?.isEmpty ?? true ? null : email,
+          'email': (email != null && email.trim().isNotEmpty)
+              ? email.trim()
+              : null,
           'password': password,
           'region': region,
           'language': language,
@@ -187,25 +284,35 @@ class AuthProvider with ChangeNotifier {
         // ignore
       }
 
+      final farmer = data['farmer'] as Map<String, dynamic>?;
+        if (farmer == null) {
+          _errorMessage = 'Invalid response: missing farmer data.';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+
       if (response.statusCode == 201) {
         _token = data['token'] ?? data['accessToken'];
 
         _currentUser = User(
-          id: data['farmerId']?.toString() ??
+          id:
+              data['farmerId']?.toString() ??
               DateTime.now().millisecondsSinceEpoch.toString(),
-          name: name,
+          name: nameTrimmed,
           phone: cleanedPhone,
-          email: email,
+          email: (email != null && email.trim().isNotEmpty)
+              ? email.trim()
+              : null,
           region: region,
+          authorRole: farmer['author_role'],
           language: language,
           profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
           registrationDate: DateTime.now(),
         );
         await _saveUserToPrefs(_currentUser!, token: _token);
-        
-        // Register FCM token after successful registration
         await _registerFcmToken();
-        
+
         _isLoading = false;
         notifyListeners();
         return true;
@@ -269,7 +376,16 @@ class AuthProvider with ChangeNotifier {
       }
 
       if (response.statusCode == 200) {
-        final userData = data['user'] ?? data; // adjust if nested
+        final userData = data['farmer'] ?? data; // adjust if nested
+
+        if (userData == null) {
+          _errorMessage = 'Invalid response: missing farmer data.';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+
+        
         _currentUser = User(
           id: userData['farmerId']?.toString() ?? _currentUser?.id ?? '',
           name: userData['full_name'] ?? _currentUser?.name ?? '',
@@ -277,6 +393,7 @@ class AuthProvider with ChangeNotifier {
           email: userData['email'] ?? _currentUser?.email,
           region: userData['region'] ?? _currentUser?.region ?? 'Addis Ababa',
           language: userData['language'] ?? _currentUser?.language ?? 'English',
+          authorRole: userData['author_role'] ?? _currentUser?.authorRole ?? 'Farmer',
           profileImage:
               userData['profileImage'] ??
               _currentUser?.profileImage ??
@@ -305,73 +422,74 @@ class AuthProvider with ChangeNotifier {
 
   // ---------- UPDATE PROFILE (PUT) ----------
 
-Future<bool> updateProfile(User updatedUser) async {
-  if (_token == null) {
-    _errorMessage = 'Not authenticated';
-    return false;
-  }
-
-  try {
-    _isLoading = true;
-    notifyListeners();
-
-    final url = Uri.parse('$_apiUrl/farmers/profile');
-    final headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'Authorization': 'Bearer $_token',
-    };
-    
-    final Map<String, dynamic> body = {
-      'full_name': updatedUser.name,
-      'region': updatedUser.region,
-      'language': updatedUser.language,
-    };
-    
-    // Only include email if it is not null and not empty
-    if (updatedUser.email != null && updatedUser.email!.trim().isNotEmpty) {
-      body['email'] = updatedUser.email!.trim();
+  Future<bool> updateProfile(User updatedUser) async {
+    if (_token == null) {
+      _errorMessage = 'Not authenticated';
+      return false;
     }
 
-    debugPrint('PUT $url');
-    debugPrint('Headers: $headers');
-    debugPrint('Body: ${json.encode(body)}');
-
-    final response = await http.put(
-      url,
-      headers: headers,
-      body: json.encode(body),
-    );
-
-    debugPrint('Update profile status: ${response.statusCode}');
-    debugPrint('Update profile body: ${response.body}');
-
-    Map<String, dynamic> data = {};
     try {
-      data = json.decode(response.body);
-    } catch (e) {
-      debugPrint('Failed to parse response: $e');
-    }
-
-    if (response.statusCode == 200) {
-      _currentUser = updatedUser;
-      await _saveUserToPrefs(updatedUser, token: _token);
-      _isLoading = false;
+      _isLoading = true;
       notifyListeners();
-      return true;
-    } else {
-      _errorMessage = data['message'] ?? 'Update failed (${response.statusCode})';
+
+      final url = Uri.parse('$_apiUrl/farmers/profile');
+      final headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $_token',
+      };
+
+      final Map<String, dynamic> body = {
+        'full_name': updatedUser.name,
+        'region': updatedUser.region,
+        'language': updatedUser.language,
+      };
+
+      // Only include email if it is not null and not empty
+      if (updatedUser.email != null && updatedUser.email!.trim().isNotEmpty) {
+        body['email'] = updatedUser.email!.trim();
+      }
+
+      debugPrint('PUT $url');
+      debugPrint('Headers: $headers');
+      debugPrint('Body: ${json.encode(body)}');
+
+      final response = await http.put(
+        url,
+        headers: headers,
+        body: json.encode(body),
+      );
+
+      debugPrint('Update profile status: ${response.statusCode}');
+      debugPrint('Update profile body: ${response.body}');
+
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        debugPrint('Failed to parse response: $e');
+      }
+
+      if (response.statusCode == 200) {
+        _currentUser = updatedUser;
+        await _saveUserToPrefs(updatedUser, token: _token);
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      } else {
+        _errorMessage =
+            data['message'] ?? 'Update failed (${response.statusCode})';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _errorMessage = 'Network error: $e';
       _isLoading = false;
       notifyListeners();
       return false;
     }
-  } catch (e) {
-    _errorMessage = 'Network error: $e';
-    _isLoading = false;
-    notifyListeners();
-    return false;
   }
-}
 
   // ---------- FORGOT PASSWORD: send OTP ----------
   Future<bool> forgotPassword(String phone) async {
@@ -492,6 +610,7 @@ Future<bool> updateProfile(User updatedUser) async {
       _errorMessage = null;
       _isLoading = false;
       notifyListeners();
+
       return true;
     } catch (e) {
       _isLoading = false;
@@ -520,8 +639,9 @@ Future<bool> updateProfile(User updatedUser) async {
       _errorMessage = null;
       notifyListeners();
 
+      final url = Uri.parse('$_apiUrl/auth/farmer/change');
       final response = await http.put(
-        Uri.parse('$_apiUrl/auth/farmer/change-password'),
+        url,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $_token',
@@ -532,9 +652,17 @@ Future<bool> updateProfile(User updatedUser) async {
         }),
       );
 
-      final data = json.decode(response.body);
+      // Try to decode response body (even on error)
+      Map<String, dynamic> data = {};
+      try {
+        data = json.decode(response.body);
+      } catch (e) {
+        debugPrint('Failed to decode JSON: $e');
+      }
 
-      if (response.statusCode == 200 && data['success'] == true) {
+      // Handle successful response
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        // Optionally update token if server returns a new one
         if (data['token'] != null) {
           _token = data['token'];
           await _saveUserToPrefs(_currentUser!, token: _token);
@@ -543,17 +671,33 @@ Future<bool> updateProfile(User updatedUser) async {
         notifyListeners();
         return true;
       } else {
-        _errorMessage = data['message'] ?? 'Password change failed.';
+        // Server responded with an error status (4xx, 5xx)
+        _errorMessage =
+            data['message'] ??
+            'Password change failed (${response.statusCode})';
         _isLoading = false;
         notifyListeners();
         return false;
       }
+    } on http.ClientException catch (e) {
+      // No internet, DNS error, refused connection
+      debugPrint('ClientException: $e');
+      _errorMessage =
+          'Cannot connect to server. Check your internet connection.';
+    } on FormatException catch (e) {
+      // Invalid response format (not JSON)
+      debugPrint('FormatException: $e');
+      _errorMessage =
+          'Server returned an invalid response. Please try again later.';
     } catch (e) {
-      _errorMessage = 'Network error. Please try again.';
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      // Any other unexpected error
+      debugPrint('Unexpected error: $e');
+      _errorMessage = 'An unexpected error occurred. Please try again.';
     }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
   }
 
   Future<void> _saveUserToPrefs(User user, {String? token}) async {

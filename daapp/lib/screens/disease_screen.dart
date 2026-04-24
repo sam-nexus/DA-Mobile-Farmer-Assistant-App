@@ -1,16 +1,15 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:tflite_flutter/tflite_flutter.dart' as tfl;
 import 'package:image/image.dart' as img;
-import 'package:path_provider/path_provider.dart';
-import 'package:farmer_assistant/utils/mock_data.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
+import 'package:farmer_assistant/screens/chatbot_screen.dart';
 
 class DiseaseDetectionScreen extends StatefulWidget {
   const DiseaseDetectionScreen({super.key});
@@ -22,7 +21,7 @@ class DiseaseDetectionScreen extends StatefulWidget {
 class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   int _currentStep = 0;
   bool _isAnalyzing = false;
-  Map<String, dynamic>? _detectionResult;
+  Map<String, dynamic>? _detectionResult; // stores only core data, no localized info
   XFile? _selectedImage;
   final ImagePicker _picker = ImagePicker();
 
@@ -33,6 +32,13 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
 
   static const int _inputSize = 224;
   static const int _inputChannels = 3;
+
+  // History cache key
+  static const String _historyKey = 'disease_detection_history';
+  static const int _maxHistory = 20;
+
+  // Confidence threshold
+  static const double _confidenceThreshold = 85.0;
 
   @override
   void initState() {
@@ -48,12 +54,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
 
   Future<void> _loadModel() async {
     try {
-      final modelBytes = await rootBundle.load('assets/models/corn_detector.tflite');
-      final tempDir = await getTemporaryDirectory();
-      final modelFile = File('${tempDir.path}/corn_detector.tflite');
-      await modelFile.writeAsBytes(modelBytes.buffer.asUint8List());
-
-      _interpreter = tfl.Interpreter.fromFile(modelFile);
+      _interpreter = await tfl.Interpreter.fromAsset(
+        'assets/models/corn_detector.tflite',
+      );
 
       try {
         final labelsRaw = await rootBundle.loadString('assets/models/labels.txt');
@@ -178,15 +181,22 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       debugPrint('Class: ${prediction['class']}');
       debugPrint('Confidence: ${prediction['confidence'].toStringAsFixed(2)}%');
 
+      final double confidence = prediction['confidence'];
+      final String diseaseClass = prediction['class'];
+      final bool isLowConfidence = confidence < _confidenceThreshold;
+      final bool isNonCorn = diseaseClass.toLowerCase() == 'non_corn';
+
       setState(() {
         _isAnalyzing = false;
         _currentStep = 2;
         _detectionResult = {
-          'name': prediction['class'],
-          'confidence': prediction['confidence'],
-          'info': _getDiseaseInfo(prediction['class']),
+          'name': diseaseClass,
+          'confidence': confidence,
+          'isLowConfidence': isLowConfidence,
+          'isNonCorn': isNonCorn,
         };
       });
+      await _saveDetectionToHistory(diseaseClass, confidence, _selectedImage!.path);
     } catch (e) {
       debugPrint('Prediction error: $e');
       setState(() {
@@ -199,6 +209,48 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     }
   }
 
+  Future<void> _saveDetectionToHistory(String diseaseName, double confidence, String imagePath) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? existingJson = prefs.getString(_historyKey);
+      List<Map<String, dynamic>> history = [];
+      if (existingJson != null) {
+        final List<dynamic> decoded = json.decode(existingJson);
+        history = decoded.cast<Map<String, dynamic>>();
+      }
+      history.insert(0, {
+        'disease': diseaseName,
+        'confidence': confidence,
+        'imagePath': imagePath,
+        'timestamp': DateTime.now().toIso8601String(),
+      });
+      if (history.length > _maxHistory) history = history.sublist(0, _maxHistory);
+      await prefs.setString(_historyKey, json.encode(history));
+    } catch (e) {
+      debugPrint('Failed to save detection history: $e');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? existingJson = prefs.getString(_historyKey);
+      if (existingJson != null) {
+        final List<dynamic> decoded = json.decode(existingJson);
+        return decoded.cast<Map<String, dynamic>>();
+      }
+    } catch (e) {
+      debugPrint('Failed to load history: $e');
+    }
+    return [];
+  }
+
+  Future<void> _clearHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_historyKey);
+    setState(() {});
+  }
+
   void _resetDetection() {
     setState(() {
       _currentStep = 0;
@@ -208,17 +260,72 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     });
   }
 
-  void _askChatbot() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Chatbot feature coming soon!'),
-        backgroundColor: AppColors.primaryGreen,
+  void _askChatbotWithContext() {
+    final result = _detectionResult!;
+    final diseaseCode = result['name'];
+    final bool isLowConfidence = result['isLowConfidence'];
+    final bool isNonCorn = result['isNonCorn'];
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+    final lang = languageProvider.currentLanguage;
+
+    String description;
+    if (isLowConfidence) {
+      description = _getLowConfidenceInfo()['description'];
+    } else if (isNonCorn) {
+      description = _getNonCornInfo()['description'];
+    } else {
+      description = _getDetailedDiseaseInfo(diseaseCode)['description'];
+    }
+    final localizedName = _getLocalizedDiseaseName(diseaseCode, lang);
+    String query = isLowConfidence || isNonCorn
+        ? description
+        : 'Tell me more about $localizedName in corn farming. $description';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatbotScreen(initialQuery: query),
       ),
     );
   }
 
-  // Multilingual disease info (unchanged, returns detailed strings with line breaks)
-  Map<String, dynamic> _getDiseaseInfo(String disease) {
+  Language _getCurrentLanguage() {
+    return Provider.of<LanguageProvider>(context, listen: false).currentLanguage;
+  }
+
+  // ----------------------------------------------------------------------
+  // Multilingual disease name mapping (removes underscores)
+  // ----------------------------------------------------------------------
+  String _getLocalizedDiseaseName(String diseaseCode, Language lang) {
+    switch (diseaseCode.toLowerCase()) {
+      case 'blight':
+        if (lang == Language.amharic) return 'በቆሎ ቅጠል ሰልቀጥ';
+        if (lang == Language.afanOromo) return 'Dhibee Baala Boqolloo (Blight)';
+        return 'Northern Corn Leaf Blight';
+      case 'common_rust':
+        if (lang == Language.amharic) return 'የበቆሎ ቅጠል ዝገት';
+        if (lang == Language.afanOromo) return 'Dhibee Waagii Boqolloo (Common Rust)';
+        return 'Common Rust';
+      case 'gray_leaf_spot':
+        if (lang == Language.amharic) return 'ግራጫ የቅጠል ነጠብጣብ';
+        if (lang == Language.afanOromo) return 'Dhibee Arrii Baala (Gray Leaf Spot)';
+        return 'Gray Leaf Spot';
+      case 'healthy':
+        if (lang == Language.amharic) return 'ጤናማ';
+        if (lang == Language.afanOromo) return 'Boqolloo Fayyaa';
+        return 'Healthy';
+      case 'non_corn':
+        if (lang == Language.amharic) return 'በቆሎ ያልሆነ';
+        if (lang == Language.afanOromo) return 'Boqolloo Hin Taane';
+        return 'Non-Corn';
+      default:
+        return diseaseCode.replaceAll('_', ' ');
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Special info for low confidence and non-corn – always use current language
+  // ----------------------------------------------------------------------
+  Map<String, dynamic> _getLowConfidenceInfo() {
     final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
     final lang = languageProvider.currentLanguage;
     final isAmharic = lang == Language.amharic;
@@ -230,28 +337,123 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       return texts['en']!;
     }
 
+    return {
+      'description': tr({
+        'en': 'The confidence of this prediction is below 85%. Please upload a clear, well-lit close‑up photo of a corn leaf (showing the entire leaf or a suspicious area). Make sure the image is not blurry and avoid shadows.',
+        'am': 'የዚህ ትንበያ ትክክለኛነት ከ85% በታች ነው። እባክዎ ግልጽ፣ በደንብ ብርሃን ያለው የበቆሎ ቅጠል ፎቶ ያንሱ (ሙሉ ቅጠል ወይም የተጠረጠረ ቦታ)። ምስሉ ደብዛዛ እንዳይሆን እና ጥላን ያስወግዱ።',
+        'om': 'Amantaa ragaan kun %85 gadii. Mee fakkii ifaa, ifa gaarii qabu, baala boqolloo (baala guutuu ykn bakka shakkisiisaa) dhihoo irraa kaasaa. Fakkii ifa hin qabne ykn gaaddisa irraa fagaadhaa.',
+      }),
+      'severity': 'Low Confidence',
+      'color': Colors.orange,
+    };
+  }
+
+  Map<String, dynamic> _getNonCornInfo() {
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+    final lang = languageProvider.currentLanguage;
+    final isAmharic = lang == Language.amharic;
+    final isOromo = lang == Language.afanOromo;
+
+    String tr(Map<String, String> texts) {
+      if (isAmharic) return texts['am']!;
+      if (isOromo) return texts['om']!;
+      return texts['en']!;
+    }
+
+    return {
+      'description': tr({
+        'en': 'The image you uploaded does not appear to be a corn plant. For accurate disease detection, please capture a clear, close‑up photo of a corn leaf (preferably showing the entire leaf or a suspicious area).',
+        'am': 'የሰቀሉት ምስል የበቆሎ ተክል አይመስልም። ትክክለኛ በሽታን ለመለየት እባክዎ ግልጽ የበቆሎ ቅጠል ፎቶ ያንሱ (ሙሉ ቅጠል ወይም የተጠረጠረ ቦታ ቢመረጥ ጥሩ ነው)።',
+        'om': 'Suuraan Galchitan biqiltuu boqolloo miti. Qorannoo dhukkubaa sirrii ta’eef, maaloo fakkii ifaa, dhihoo baala boqolloo (baala guutuu ykn bakka shakkisiisaa ta’e agarsiisu) kaasi.',
+      }),
+      'severity': 'Not Applicable',
+      'color': Colors.grey,
+    };
+  }
+
+  // ----------------------------------------------------------------------
+  // Detailed multilingual disease information – always uses current language
+  // ----------------------------------------------------------------------
+  Map<String, dynamic> _getDetailedDiseaseInfo(String disease) {
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+    final lang = languageProvider.currentLanguage;
+    final isAmharic = lang == Language.amharic;
+    final isOromo = lang == Language.afanOromo;
+
+    String tr(Map<String, String> texts) {
+      if (isAmharic) return texts['am']!;
+      if (isOromo) return texts['om']!;
+      return texts['en']!;
+    }
+
+    // Northern Corn Leaf Blight
     if (disease.toLowerCase() == 'blight') {
       return {
         'description': tr({
-          'en': 'Northern corn leaf blight causes long, elliptical, grayish-green or tan lesions on leaves. It spreads rapidly in humid conditions and can significantly reduce yield if left untreated. Early detection is crucial for effective management.',
-          'am': 'የሰሜን በቆሎ ቅጠል በሽታ ረጅም፣ ሞላላ፣ ግራጫ-አረንጓዴ ወይም ቡናማ ቀለም ያላቸው ቁስሎች በቅጠሎች ላይ ያስከትላል። እርጥብ በሆነ አካባቢ በፍጥነት ይሰራጫል እና ህክምና ካልተደረገለት ምርትን በእጅጉ ይቀንሳል። ቀደም ብሎ መለየት ውጤታማ አያያዝ ለማድረግ ወሳኝ ነው።',
-          'om': 'Dhukkuba baalaa boqolloo kaabaatiif baalota irratti madaa dheeraa, baqaqaa, bifa daaraa-magariisa ykn daaraa ta’e uuma. Haala jiidhaa keessatti ariitiif babal’ata, yoo ilaalama baate oomisha baay’ee hir’isa. Addabasa yeroo dafuu to’annaa bu’aa qabeessaaf murteessaadha.',
-        }),
-        'treatment': tr({
-          'en': '1. Apply fungicides containing azoxystrobin, pyraclostrobin, or propiconazole.\n2. Remove and destroy infected plant debris.\n3. Use resistant hybrid varieties.\n4. Practice crop rotation (avoid corn for 2 years).\n5. Ensure good air circulation by proper spacing.\n6. Apply preventive sprays when conditions favor disease development.',
-          'am': '1. አዞክስስትሮቢን፣ ፒራክሎስትሮቢን ወይም ፕሮፒኮናዞል የያዙ ፈንገስ ኬሚካሎችን ይጠቀሙ።\n2. የተበከሉ ተክል ቅሪቶችን አስወግደው ያጥፉ።\n3. ተከላካይ ድብልቅ ዝርያዎችን ይጠቀሙ።\n4. አዝርትን ያሽከርክሩ (ለ2 ዓመት በቆሎ አይትክሉ)።\n5. ተገቢ ርቀት በመጠበቅ ጥሩ የአየር ዝውውር ያረጋግጡ።\n6. በሽታውን በሚደግፉ ሁኔታዎች መከላከያ መርጫዎችን ይጠቀሙ።',
-          'om': '1. Faangasayidii azoxystrobin, pyraclostrobin, ykn propiconazole qabu fayyadami.\n2. Caccabaa qonna dhukkubaan jiran kaasiifi barbadeessi.\n3. Gosoota hibridii of irratti of qabu fayyadami.\n4. Qonna jijjiiri (boqolloo waggaa 2 hin dhiigin).\n5. Fageenya sirrii tursiisuun naannoo qilleensaa gaarii taasisu.\n6. Yeroo haalli dhukkubaaf mijaawu faangasayidii ittisa fayyadami.',
+          'en': 'Northern Corn Leaf Blight is a fungal disease that creates long, narrow, tan-colored spots on corn leaves that look like cigars or envelopes. These spots usually start on the lower leaves and can grow up to 6 inches long. If the weather stays damp and cool, these spots will multiply and join together, making the leaves look like they have been scorched or "burnt" by fire. This prevents the plant from making the energy it needs to grow big, healthy ears of corn. In Ethiopia, this is common in the mid-to-high altitude areas where it is cooler and rainier.',
+          'am': 'የሰሜን በቆሎ ቅጠል በሽታ ረጅም፣ ጠባብ እና የሲጋራ ቅርጽ ያላቸው ከ6 ኢንች በላይ ሊረዝሙ የሚችሉ የዛላ ነጠብጣቦችን ይፈጥራል። በሽታው መጀመሪያ የሚታየው በታችኛው ቅጠሎች ላይ ሲሆን፣ የአየሩ ሁኔታ እርጥብ እና ቀዝቃዛ ከሆነ ምልክቶቹ በፍጥነት ተባዝተው ቅጠሉ በእሳት የተቃጠለ ያስመስሉታል። ይህም ተክሉ ለጥሩ ምርት የሚሆን ጉልበት እንዳያገኝ ያደርገዋል። በኢትዮጵያ ይህ በሽታ ቀዝቃዛና ዝናባማ በሆኑ መካከለኛ እስከ ከፍተኛ አካባቢዎች ይታያል።',
+          'om': 'Dhukkuba baalaa boqolloo kaabaatiif baalota irratti madaa dheeraa, baqaqaa, bifa daaraa-magariisa ykn daaraa ta’e uuma. Haala jiidhaa keessatti ariitiif babal’ata, yoo ilaalama baate oomisha baay’ee hir’isa. Addabasa yeroo dafuu to’annaa bu’aa qabeessaaf murteessaadha. Itiyoophiyaa keessatti kun naannoo giddu-galeessa fi ol ta’an keessatti mul’ata.',
         }),
         'prevention': tr({
-          'en': '• Plant resistant corn varieties.\n• Rotate crops with non-host plants (soybean, wheat).\n• Remove crop residues after harvest.\n• Avoid overhead irrigation in humid conditions.\n• Apply preventive fungicides during early disease stages.\n• Monitor fields regularly, especially during wet weather.',
-          'am': '• ተከላካይ የበቆሎ ዝርያዎችን ይትከሉ።\n• ከማያስተናግዱ እፅዋት (አኩሪ አተር፣ ስንዴ) ጋር አዝርትን ያሽከርክሩ።\n• ከመከር በኋላ የሰብል ቅሪቶችን ያስወግዱ።\n• እርጥብ በሆነ አካባቢ ከላይ ውሃ ማጠጣትን ያስወግዱ።\n• በመጀመሪያ የበሽታ ደረጃዎች መከላከያ ፈንገስ ኬሚካሎችን ይጠቀሙ።\n• በተለይም እርጥብ በሆነ የአየር ሁኔታ እርሻዎችን በየጊዜው ይቆጣጠሩ።',
-          'om': '• Gosoota boqolloo of irratti of qabu dhiigaa.\n• Qonna waliin biqiltoota ala (soybean, qamadi) jijjiiri.\n• Booda oomishaa caccabaa qonnaa kaasi.\n• Haala jiidhaa keessatti obaasaa irraa fagaadhu.\n• Faangasayidii ittisa yeroo jalqaba dhukkubaa fayyadami.\n• Keessattuu yeroo qilleensi jiidhaa ta’u lafa yeroo yeroo qoradhu.',
+          'en': '• Plant resistant corn varieties (e.g., BH-661, BH-540).\n• Rotate crops with non-host plants (soybean, wheat) for at least one year.\n• Remove and bury crop residues after harvest (deep plowing).\n• Remove and burn heavily infected plants early in the season.\n• Practice good field sanitation.',
+          'am': '• በሽታን የሚቋቋሙ የተሻሻሉ ዝርያዎችን (እንደ BH-661 ወይም BH-540) ይጠቀሙ።\n• ፈንገሱን ለማግበጥ ቢያንስ ለአንድ ዓመት እንደ ባቄላ፣ አኩሪ አተር ያሉ ሰብሎችን ያሽከርክሩ።\n• ከመከር በኋላ የቀረውን የበቆሎ አገዳ (ኩሽካ) በጥልቀት በማረስ ይቅበሩ።\n• በሽታው በመጀመሪያ ደረጃ የታየባቸውን ተክሎች አንስተው ያቃጥሉ።\n• ማሳን ንጹህ ያድርጉት።',
+          'om': '• Gosoota boqolloo sanyii filatamaa (fakkeenyaaf BH-661, BH-540) fayyadami.\n• Waggaa tokkoof biqiltoota ala (soybean, qamadi) wajjin dabbaree furaa fayyadami.\n• Hafee boqolloo hafe gadi fageessanii awwaali.\n• Mukeen jalqaba irratti dhukkubni mul’ate kaasanii gubi.\n• Qulqullina maasii eegi.',
+        }),
+        'treatment': tr({
+          'en': '1. Apply fungicides containing azoxystrobin, pyraclostrobin, or propiconazole (e.g., Amistar Top, Nativo).\n2. For a 15-liter sprayer, use 20-25 ml of Amistar Top or 10-15 g of Nativo.\n3. Spray at tasseling stage (when the top flowers appear).\n4. Use a fine mist nozzle and target the ear leaf and those above it.\n5. Spray early morning or late afternoon.',
+          'am': '1. አዞክስስትሮቢን፣ ፒራክሎስትሮቢን ወይም ፕሮፒኮናዞል የያዙ ፈንገስ ኬሚካሎችን (እንደ Amistar Top፣ Nativo) ይጠቀሙ።\n2. ለ15 ሊትር ውሃ 20-25 ሚ.ሊ Amistar Top ወይም 10-15 ግራም Nativo ይጨምሩ።\n3. በቆሎው ጨንገር (አበባ) በሚያወጣበት ወቅት ይርጩ።\n4. ኬሚካሉ እሸቱ ቅጠልና በላዩ ላይ መድረሱን ያረጋግጡ።\n5. ጠዋት ሲነጋ ወይም ከሰዓት በኋላ ይርጩ።',
+          'om': '1. Faangasayidii azoxystrobin, pyraclostrobin, ykn propiconazole qabu (fakkeenyaaf Amistar Top, Nativo) fayyadami.\n2. Makiinaa liitira 15f miilii liitira 20-25 Amistar Top ykn giraama 10-15 Nativo makuu.\n3. Yeroo boqolloon baallii baasuutti biifuu.\n4. Baala gurshooyyuu fi baala gubbaa jiran irratti xiyyeeffadhaa.\n5. Ganama obaadhaan ykn waaree booda biifuu.',
         }),
         'severity': 'High Risk',
         'color': Colors.red,
       };
     }
+    // Gray Leaf Spot
+    if (disease.toLowerCase() == 'gray_leaf_spot') {
+      return {
+        'description': tr({
+          'en': 'Gray Leaf Spot is a very common disease that starts as small tan spots with a yellow circle around them. As they grow, they turn into distinct long, straight-edged rectangles that look like gray or tan blocks. These spots are "trapped" between the veins of the leaf, which gives them their straight, boxy shape. It thrives in warm, very humid weather and can quickly cover the whole plant, causing it to die early. In Ethiopia, this disease is a major threat in the warm, moist western regions like Jimma, Illubabor, and Wollega.',
+          'am': 'ግራጫ የቅጠል ነጠብጣብ በጣም የተለመደ በሽታ ሲሆን ምልክቱ በቅጠሉ ደም ስሮች መካከል የታጠረ ረጅም አራት ማዕዘን ቅርጽ ያለው ግራጫ ወይም ጠቆር ያለ ነጠብጣብ ነው። በሽታው በሞቃታማና እርጥበት ባለው አየር ይባባሳል። በኢትዮጵያ በተለይ በጅማ፣ ኢሉባቦር እና ወለጋ አካባቢዎች ከፍተኛ ምርት ይቀንሳል።',
+          'om': 'Dhibee arrii baala kun mallattoo arrii boca rog-arfee dheeraa baala irratti uumudha. Naannoo ho\'aa fi jiidha qabu, keessattuu Jimma, Illuu Abbaa Booraa fi Wallagga keessatti baay\'ee mul\'ata.',
+        }),
+        'prevention': tr({
+          'en': '• Plant with adequate spacing (75 cm between rows, 25 cm between plants).\n• Plant early at the start of the rainy season.\n• Remove old corn debris before planting.\n• Use balanced NPS and Urea fertilizer; avoid over-fertilizing with nitrogen.\n• Keep fields free of weeds and practice crop rotation with non-cereal crops like soybean or noug.',
+          'am': '• ተክሎችን አራርቆ መዝራት (በመስመር መካከል 75 ሳ.ሜ፣ በተክል መካከል 25 ሳ.ሜ)።\n• የዝናብ ወራት እንደጀመረ ቀድሞ መዝራት።\n• ከመዝራትዎ በፊት የቀደመውን ዓመት ትርፍራፊ ማስወገድ።\n• ተገቢውን የNPS እና ዩሪያ መጠን መጠቀም፤ ከመጠን በላይ ዩሪያ መጠቀም ቅጠሉ ለበሽታ ተጋላጭ ያደርገዋል።\n• ማሳን ከአረም ነጻ ማድረግ እና ከስንዴ ያልሆኑ ሰብሎች (እንደ ኑግ ወይም አኩሪ አተር) ጋር ማሽከርከር።',
+          'om': '• Fageenya sirrii tursiisuu (sarara gidduu 75cm, mukeen gidduu 25cm).\n• Roobni eegaleen dafee facaasuu.\n• Hafee boqolloo waggaa darbee qulqulleessuu.\n• Xiixii madaalamaa (NPS fi Yuuriyaa) fayyadamuu; baay\'isuu irraa fagaachuu.\n• Maasii margaa irraa qulqulleessuu, fi dabbaree furaa Nuugii ykn ataraa fayyadamuu.',
+        }),
+        'treatment': tr({
+          'en': '1. Use systemic fungicides such as Opera, Abacus, or Bellis.\n2. For a 15-liter sprayer, mix 40-50 ml of Opera or Abacus.\n3. Spray between tasseling (VT) and silking (R1).\n4. Aim the nozzle at the middle and upper leaves where the corn ear is forming.\n5. Wear protective clothing (long sleeves, mask, gloves) and wash thoroughly after spraying.',
+          'am': '1. እንደ Opera፣ Abacus፣ ወይም Bellis ያሉ ስርዓታዊ ፈንገስ ኬሚካሎችን ይጠቀሙ።\n2. ለ15 ሊትር ውሃ 40-50 ሚ.ሊ Opera ወይም Abacus ይቅሉ።\n3. በቆሎው ጨንገር ከማውጣት እስከ ሐር እስከማውጣት ድረስ ይርጩ።\n4. እሸቱ በሚፈጠርበት መካከለኛና የላይኛው ቅጠል ላይ ትኩረት አድርገው ይርጩ።\n5. መከላከያ ልብስ (ረጅም እጅ ያለው፣ ማስክ፣ ጓንት) ይጠቀሙ እና ከረጩ በኋላ በሳሙና ይታጠቡ።',
+          'om': '1. Faangasayidii sirnaa kan akka Opera, Abacus, ykn Bellis fayyadami.\n2. Makiinaa liitira 15f miilii liitira 40-50 Opera ykn Abacus makuu.\n3. Yeroo boqolloon baallii baasee fi biifni (silk) mul\'atu gidduutti biifuu.\n4. Baala giddu galeessa fi gubbaa irratti xiyyeeffadhaa.\n5. Uffata ittisa (harka dheeraa, maaskii, harka-fuunaa) fayyadamuu, erga biiftanii booda saamuunaan dhiqachuu.',
+        }),
+        'severity': 'Moderate to High Risk',
+        'color': Colors.orange,
+      };
+    }
+    // Common Rust
+    if (disease.toLowerCase() == 'common_rust') {
+      return {
+        'description': tr({
+          'en': 'Common Rust is a disease that looks exactly like rust on a piece of metal. It shows up as small, raised, reddish-brown bumps (pustules) on both the top and the bottom of the corn leaves. If you rub these bumps, an orange-brown powder will come off on your fingers — these are the spores of the fungus. It is usually carried to your field by the wind during the rainy season.',
+          'am': 'የበቆሎ ቅጠል ዝገት በቅጠሉ ላይ እንደ ብረት ዝገት ያሉ ቀይ-ቡናማ ጥቆች ወይም አረፋ መሰል ምልክቶች ይታያሉ። በእጅ ሲነኩት እንደ ቡናማ ዱቄት (ስፖር) ይለቃል። በንፋስ አማካኝነት ከቦታ ቦታ ይሰራጫል።',
+          'om': 'Waagiin boqolloo mallattoo diimaa baala gubbaa fi jala irratti uumama. Yoo harkaan tuqan akka daakuu harkaratti ta\'a. Bubbeedhaan babal\'ata.',
+        }),
+        'prevention': tr({
+          'en': '• Plant improved hybrids like BH-661 (local landraces have low resistance).\n• Plant early at the beginning of the rains so corn matures before rust spores arrive.\n• Keep fields clean of weeds that may host spores.\n• Monitor fields more often when weather is cool and cloudy.\n• Choose varieties with natural resistance.',
+          'am': '• እንደ BH-661 ያሉ የተሻሻሉ ዝርያዎችን ይጠቀሙ (የአካባቢ ዝርያዎች ተከላካይነታቸው ዝቅተኛ ነው)።\n• ዝናብ ሲጀምር ቀድመው ይዝሩ።\n• ማሳን ከሳርና አረም ያጽዱ።\n• አየሩ ደመናማና ቀዝቃዛ ሲሆን ማሳዎን በቅርበት ይከታተሉ።\n• ተፈጥሯዊ ተከላካይነት ያላቸውን ዝርያዎች ይምረጡ።',
+          'om': '• Sanyii fooyya\'aa kan akka BH-661 fayyadami (sanyii naannoo dandachuu hin qaban).\n• Roobni eegaleen dafii facaasuu.\n• Maasii margaa irraa qulqulleessuu.\n• Yeroo qilleensi duumessaa fi qabbanaawaa ta’u maasii sakatta\'aa.\n• Sanyii dandamatu filadhu.',
+        }),
+        'treatment': tr({
+          'en': '1. For prevention, use the yellow powder Dithane M-45 (40-50 g per 15 liters). For active infection, use Tilt or Bayfidan (15-20 ml per 15 liters).\n2. Spray as soon as you see the first orange bumps.\n3. Cover both top and bottom leaf surfaces.\n4. If heavy rain occurs, spray again after 10-14 days.',
+          'am': '1. ለመከላከል ቢጫውን ዱቄት Dithane M-45 (40-50 ግራም ለ15 ሊትር) ይጠቀሙ፤ በሽታው ከታየ Tilt ወይም Bayfidan (15-20 ሚ.ሊ ለ15 ሊትር) ይጠቀሙ።\n2. የመጀመሪያው ቀይ እብጠት እንደታየ ይርጩ።\n3. ኬሚካሉ በቅጠሉ ሁለቱም ወለሎች ላይ እንዲደርስ ያድርጉ።\n4. ከባድ ዝናብ ከሆነ ከ10-14 ቀናት በኋላ ደግመው ይርጩ።',
+          'om': '1. Ittisaaf daakuu keelloo Dithane M-45 (giraama 40-50 liitira 15f) fayyadami. Yoo dhukkubni dhufe Tilt ykn Bayfidan (miilii liitira 15-20) fayyadami.\n2. Akkuma mallattoon diimaan mul\'ateen biifuu.\n3. Baala gubbaa fi jala irratti makiinaan akka ga\'u godhaa biifaa.\n4. Roobni baay\'ee yoo ta\'e, guyyaa 10-14 booda irra deebi\'uu.',
+        }),
+        'severity': 'Moderate Risk',
+        'color': Colors.orange,
+      };
+    }
 
+    // Healthy
     if (disease.toLowerCase() == 'healthy') {
       return {
         'description': tr({
@@ -259,59 +461,37 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
           'am': 'የእርስዎ በቆሎ ተክል ጤናማ ይመስላል! ምንም የሚታዩ የበሽታ ምልክቶች አልተገኙም። የእፅዋትን ጤንነት ለመጠበቅ እና ወደፊት የሚከሰቱ በሽታዎችን ለመከላከል ጥሩ የግብርና ልምዶችን ይቀጥሉ።',
           'om': 'Biqiltuun boqolloo keessan fayyaa qaba! Mallattoon dhukkubaa mul’atu hin argamne. Fayyaa biqilchaa tursiisuuf dhukkuboota fuulduraa ittisuf hojiwwan qonnaa gaarii itti fufaa.',
         }),
-        'treatment': tr({
-          'en': 'No treatment needed. Maintain regular monitoring, proper irrigation, balanced fertilization, and weed control to keep your crops healthy.',
-          'am': 'ምንም ህክምና አያስፈልግም። ሰብሎችዎን ጤናማ ለማድረግ መደበኛ ክትትል፣ ተገቢ መስኖ፣ ሚዛናዊ ማዳበሪያ እና አረም መቆጣጠርን ይቀጥሉ።',
-          'om': 'Qorichi hin barbaachisu. Midhaan keessan fayyaa taasisuuf ilaalcha yeroo yeroo, obaasaa sirrii, xiixii madaalamaa, fi to’annaa aramaa itti fufaa.',
-        }),
         'prevention': tr({
           'en': '• Continue regular scouting for early detection.\n• Maintain proper plant spacing.\n• Use balanced fertilizers.\n• Practice crop rotation.\n• Keep field clean of weeds.\n• Ensure good drainage during rainy seasons.',
           'am': '• ቀደም ብሎ ለመለየት መደበኛ ምርመራ ይቀጥሉ።\n• ተገቢ የእፅዋት ክፍተት ይጠብቁ።\n• ሚዛናዊ ማዳበሪያዎችን ይጠቀሙ።\n• አዝርትን ያሽከርክሩ።\n• እርሻን ከአረም ነጻ ያድርጉ።\n• በዝናብ ወቅት ጥሩ የውሃ ፍሳሽ ያረጋግጡ።',
           'om': '• Addabasa yeroo dafuuf qorannoo yeroo yeroo itti fufaa.\n• Fageenya biqilchaa sirrii tursiisi.\n• Xiixii madaalamaa fayyadami.\n• Qonna jijjiiri.\n• Lafti aramaa irraa qulqulluu taasisu.\n• Yeroo roobaa keessatti bishaan baafannaa gaarii taasisu.',
+        }),
+        'treatment': tr({
+          'en': 'No treatment needed. Maintain regular monitoring, proper irrigation, balanced fertilization, and weed control.',
+          'am': 'ምንም ህክምና አያስፈልግም። መደበኛ ክትትል፣ ተገቢ መስኖ፣ ሚዛናዊ ማዳበሪያ እና አረም ቁጥጥር ያድርጉ።',
+          'om': 'Qorichi hin barbaachisu. Ilaalcha yeroo yeroo, obaasaa sirrii, xiixii madaalamaa, fi to’annaa aramaa itti fufaa.',
         }),
         'severity': 'No Risk',
         'color': Colors.green,
       };
     }
 
-    if (disease.toLowerCase() == 'non_corn') {
-      return {
-        'description': tr({
-          'en': 'The image you uploaded does not appear to be a corn plant. For accurate disease detection, please capture a clear, close-up photo of a corn leaf (preferably showing the entire leaf or a suspicious area).',
-          'am': 'የሰቀሉት ምስል የበቆሎ ተክል አይመስልም። ትክክለኛ በሽታን ለመለየት እባክዎ ግልጽ የበቆሎ ቅጠል ፎቶ ያንሱ (ሙሉ ቅጠል ወይም የተጠረጠረ ቦታ ቢመረጥ ጥሩ ነው)።',
-          'om': 'Sawwan baafame biqiltuu boqolloo fakkaata. Qorannoo dhukkubaa sirrii ta’eef, maaloo fakkii ifaa, dhihoo baala boqolloo (baala guutuu ykn bakka shakkisiisaa ta’e agarsiisu) kaasi.',
-        }),
-        'treatment': tr({
-          'en': 'No treatment applicable. Please retake the photo focusing on a corn leaf. Ensure good lighting and a steady hand for best results.',
-          'am': 'ምንም ህክምና አይተገበርም። እባክዎ በበቆሎ ቅጠል ላይ በማተኮር ፎቶ እንደገና ያንሱ። ለተሻለ ውጤት ጥሩ ብርሃን እና የተረጋጋ እጅ ይኑርዎት።',
-          'om': 'Qorichi hin fayyadu. Maaloo irra deebi’ee boqolloo irratti xiyyeeffachuun fakkii kaasi. Bu’aa gaariif ifa gaarii fi harka tasgabbaa’aa qabaadhu.',
-        }),
-        'prevention': tr({
-          'en': 'Ensure you are photographing a corn plant. For best results, take photos in natural light, at a close distance (10–20 cm), and focus on the leaf surface. Avoid shadows and blurry images.',
-          'am': 'የበቆሎ ተክልን ፎቶግራፍ ማንሳትዎን ያረጋግጡ። ለተሻለ ውጤት ፎቶዎችን በተፈጥሮ ብርሃን፣ በቅርብ ርቀት (10–20 ሴ.ሜ) እና በቅጠሉ ላይ በማተኮር ያንሱ። ጥላ እና ደብዛዛ ምስሎችን ያስወግዱ።',
-          'om': 'Mirkaneessi akka biqiltuu boqolloo suduffachaa jirtu. Bu’aa gaariif, fakkii ifa uumamaa keessatti, fageenya dhihoo (10–20 cm) irraa, baala irratti xiyyeeffachuun kaasi. Gaaddisa fi fakkii ifa hin qabne irraa fagaadhu.',
-        }),
-        'severity': 'Not Applicable',
-        'color': Colors.grey,
-      };
-    }
-
-    // Fallback
+    // Fallback for any other (should not reach here for standard classes)
     return {
       'description': tr({
         'en': 'Unknown disease. Please consult a local agricultural expert for proper diagnosis and treatment recommendations.',
         'am': 'ያልታወቀ በሽታ። እባክዎ ትክክለኛ ምርመራ እና ህክምና ምክሮችን ለማግኘት የአካባቢዎ ግብርና ባለሙያ ያማክሩ።',
         'om': 'Dhukkubi hin beekamne. Maaloo qorannoo sirrii fi gorsa qorichaa argachuuf ogessa qonna naannoo keessanii mariistaa.',
       }),
+      'prevention': tr({
+        'en': 'Practice good field sanitation, crop rotation, and use certified disease-free seeds. Monitor fields regularly.',
+        'am': 'ጥሩ የእርሻ ንጽህና፣ አዝርት መተካት እና ከበሽታ ነጻ የሆኑ ዘሮችን ይጠቀሙ።',
+        'om': 'Qulqullina lafaa, qonna jijjiiruu, fi sanyii dhukkubaa hin qabne fayyadami.',
+      }),
       'treatment': tr({
         'en': 'No specific recommendation available. Consider showing the sample to an expert or using a laboratory test.',
         'am': 'ምንም የተወሰነ ምክር የለም። ናሙናውን ለባለሙያ ማሳየት ወይም የላብራቶሪ ምርመራ መጠቀም ያስቡበት።',
         'om': 'Gorsa addaa hin jiru. Fakkeenya ogessaatti agarsiisuu ykn qorannoo labooratorii fayyadamuu yaadi.',
-      }),
-      'prevention': tr({
-        'en': 'Practice good field sanitation, crop rotation, and use certified disease-free seeds. Monitor fields regularly for early signs.',
-        'am': 'ጥሩ የእርሻ ንጽህና፣ አዝርት መተካት እና ከበሽታ ነጻ የሆኑ ዘሮችን ይጠቀሙ። ቀደምት ምልክቶችን ለማየት እርሻዎችን በየጊዜው ይቆጣጠሩ።',
-        'om': 'Qulqullina lafaa, qonna jijjiiruu, fi sanyii dhukkubaa hin qabne fayyadami. Mallattoo jalqabaa argachuuf lafa yeroo yeroo qoradhu.',
       }),
       'severity': 'Unknown',
       'color': Colors.blueGrey,
@@ -332,7 +512,6 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     double getSpacing(double base) => base * (screenHeight < 700 ? 0.8 : 1.0);
     final titleFontSize = getFontSize(18);
     final bodyFontSize = getFontSize(14);
-    final smallFontSize = getFontSize(12);
     final mediumSpacing = getSpacing(16);
     final largeSpacing = getSpacing(24);
 
@@ -344,7 +523,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top card with background image (detect.jpg) similar to weather card
+              // Top card
               Container(
                 margin: EdgeInsets.all(screenWidth * 0.04),
                 decoration: BoxDecoration(
@@ -352,11 +531,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                   boxShadow: [
                     BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, 4)),
                   ],
-                  image: DecorationImage(
-                    image: AssetImage('assets/images/detect.jpg'),
-                    fit: BoxFit.cover,
-                    colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.4), BlendMode.darken),
-                  ),
+                  color: AppColors.primaryGreen,
                 ),
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05, vertical: screenHeight * 0.03),
@@ -365,25 +540,18 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                     children: [
                       Text(
                         _getLocalizedString('disease_detection', languageProvider),
-                        style: TextStyle(
-                          fontSize: titleFontSize + 6,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                        style: TextStyle(fontSize: titleFontSize + 6, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         _getLocalizedString('ai_powered_diagnosis', languageProvider),
-                        style: TextStyle(
-                          fontSize: bodyFontSize,
-                          color: Colors.white.withOpacity(0.9),
-                        ),
+                        style: TextStyle(fontSize: bodyFontSize, color: Colors.white.withOpacity(0.9)),
                       ),
                     ],
                   ),
                 ),
               ),
-              // Step indicator (improved)
+              // Step indicator
               if (_currentStep == 0 || _currentStep == 1)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: mediumSpacing, vertical: mediumSpacing),
@@ -398,9 +566,15 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                   ),
                 ),
               // Content
-              if (_currentStep == 0) _buildCaptureStep(context, isDarkMode, screenWidth, screenHeight, languageProvider),
-              if (_currentStep == 1) _buildAnalyzingStep(context, screenWidth, screenHeight, languageProvider),
-              if (_currentStep == 2 && _detectionResult != null) _buildResultStep(context, isDarkMode, screenWidth, screenHeight, languageProvider, userLanguage),
+              if (_currentStep == 0)
+                _buildCaptureStep(context, isDarkMode, screenWidth, screenHeight, languageProvider),
+              if (_currentStep == 1)
+                _buildAnalyzingStep(context, screenWidth, screenHeight, languageProvider),
+              if (_currentStep == 2 && _detectionResult != null)
+                _buildResultStep(context, isDarkMode, screenWidth, screenHeight, languageProvider, userLanguage),
+              // Recent Detection History section
+              if (_currentStep == 0 || _currentStep == 1 || _currentStep == 2)
+                _buildRecentHistory(context, isDarkMode, screenWidth, languageProvider),
             ],
           ),
         ),
@@ -426,7 +600,13 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
-  Widget _buildCaptureStep(BuildContext context, bool isDarkMode, double width, double height, LanguageProvider lp) {
+  Widget _buildCaptureStep(
+    BuildContext context,
+    bool isDarkMode,
+    double width,
+    double height,
+    LanguageProvider lp,
+  ) {
     return Padding(
       padding: EdgeInsets.all(16.0),
       child: Column(
@@ -502,7 +682,12 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
-  Widget _buildAnalyzingStep(BuildContext context, double width, double height, LanguageProvider lp) {
+  Widget _buildAnalyzingStep(
+    BuildContext context,
+    double width,
+    double height,
+    LanguageProvider lp,
+  ) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -518,19 +703,39 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
-  Widget _buildResultStep(BuildContext context, bool isDarkMode, double width, double height, LanguageProvider lp, Language userLang) {
-    final diseaseName = _detectionResult!['name'];
-    final confidence = _detectionResult!['confidence'];
-    final info = _detectionResult!['info'] as Map<String, dynamic>;
-    final severityColor = info['color'] as Color;
+  Widget _buildResultStep(
+    BuildContext context,
+    bool isDarkMode,
+    double width,
+    double height,
+    LanguageProvider lp,
+    Language userLang,
+  ) {
+    final result = _detectionResult!;
+    final diseaseCode = result['name'];
+    final confidence = result['confidence'];
+    final bool isLowConfidence = result['isLowConfidence'];
+    final bool isNonCorn = result['isNonCorn'];
     final imageFile = _selectedImage;
+
+    Map<String, dynamic> info;
+    if (isLowConfidence) {
+      info = _getLowConfidenceInfo();
+    } else if (isNonCorn) {
+      info = _getNonCornInfo();
+    } else {
+      info = _getDetailedDiseaseInfo(diseaseCode);
+    }
+
+    final severityColor = info['color'] as Color;
+    final localizedDiseaseName = _getLocalizedDiseaseName(diseaseCode, userLang);
+    final bool showFullInfo = !isLowConfidence && !isNonCorn;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image and disease name row (improved)
           Container(
             decoration: BoxDecoration(
               color: isDarkMode ? Colors.grey.shade800 : Colors.white,
@@ -552,10 +757,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _getLocalizedDiseaseName(diseaseName, userLang, lp),
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                      ),
+                      Text(localizedDiseaseName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
                       Chip(
                         label: Text('${confidence.toStringAsFixed(1)}% confidence', style: TextStyle(color: Colors.white, fontSize: 12)),
@@ -571,16 +773,16 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          // Detailed Description card
+          // Always show description
           _infoCard(Icons.description_outlined, _getLocalizedString('description', lp), info['description'], isDarkMode),
-          const SizedBox(height: 16),
-          // Detailed Treatment card
-          _infoCard(Icons.medical_services_outlined, _getLocalizedString('recommended_treatment', lp), info['treatment'], isDarkMode),
-          const SizedBox(height: 16),
-          // Prevention Tips card
-          _infoCard(Icons.health_and_safety_outlined, _getLocalizedString('prevention_tips', lp), info['prevention'], isDarkMode),
+          // Only show prevention and treatment if full info is allowed
+          if (showFullInfo) ...[
+            const SizedBox(height: 16),
+            _infoCard(Icons.health_and_safety_outlined, _getLocalizedString('prevention_tips', lp), info['prevention'], isDarkMode),
+            const SizedBox(height: 16),
+            _infoCard(Icons.medical_services_outlined, _getLocalizedString('recommended_treatment', lp), info['treatment'], isDarkMode),
+          ],
           const SizedBox(height: 24),
-          // Buttons
           Row(
             children: [
               Expanded(
@@ -594,7 +796,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: _askChatbot,
+                  onPressed: _askChatbotWithContext,
                   icon: Icon(Icons.chat_bubble_outline),
                   label: Text(_getLocalizedString('ask_chatbot', lp)),
                   style: ElevatedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
@@ -608,7 +810,6 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   Widget _infoCard(IconData icon, String title, String content, bool isDarkMode) {
-    // Split content by line breaks to handle bullet lists
     final List<String> paragraphs = content.split('\n');
     return Container(
       padding: EdgeInsets.all(16),
@@ -629,22 +830,99 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          ...paragraphs.map((para) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              para.trim(),
-              style: TextStyle(height: 1.5, color: isDarkMode ? Colors.white70 : Colors.grey.shade800),
+          ...paragraphs.map(
+            (para) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(para.trim(), style: TextStyle(height: 1.5, color: isDarkMode ? Colors.white70 : Colors.grey.shade800)),
             ),
-          )),
+          ),
         ],
       ),
     );
   }
 
+  Widget _buildRecentHistory(
+    BuildContext context,
+    bool isDarkMode,
+    double width,
+    LanguageProvider lp,
+  ) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _loadHistory(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final history = snapshot.data!;
+        return Container(
+          margin: EdgeInsets.all(width * 0.04),
+          decoration: BoxDecoration(
+            color: isDarkMode ? Colors.grey.shade900 : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200, width: 1.5),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(width * 0.04),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _getLocalizedString('recent_detections', lp),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: isDarkMode ? Colors.white : Colors.black),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await _clearHistory();
+                        setState(() {});
+                      },
+                      child: Text(_getLocalizedString('clear_all', lp), style: TextStyle(color: Colors.red)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: history.length > 10 ? 10 : history.length,
+                  separatorBuilder: (_, __) => const Divider(height: 2),
+                  itemBuilder: (context, index) {
+                    final item = history[index];
+                    final confidence = item['confidence'];
+                    final diseaseCode = item['disease'];
+                    final timestamp = DateTime.tryParse(item['timestamp'] ?? '');
+                    final dateStr = timestamp != null
+                        ? '${timestamp.day}/${timestamp.month}/${timestamp.year} ${timestamp.hour}:${timestamp.minute}'
+                        : 'Unknown date';
+                    final localizedDisease = _getLocalizedDiseaseName(diseaseCode, _getCurrentLanguage());
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 20,
+                        backgroundColor: AppColors.primaryGreen.withOpacity(0.1),
+                        child: Icon(Icons.agriculture, color: AppColors.primaryGreen),
+                      ),
+                      title: Text(
+                        localizedDisease,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: isDarkMode ? Colors.white : Colors.black),
+                      ),
+                      subtitle: Text('${confidence.toStringAsFixed(1)}% • $dateStr'),
+                      trailing: confidence >= _confidenceThreshold
+                          ? Icon(Icons.check_circle, color: Colors.green)
+                          : Icon(Icons.warning, color: Colors.orange),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   // Localization helpers
   String _getLocalizedString(String key, LanguageProvider lp) => lp.getLocalizedString(key);
-  String _getLocalizedDiseaseName(String name, Language lang, LanguageProvider lp) {
-    // For simplicity, return the English name. You can add mapping if needed.
-    return name;
-  }
 }

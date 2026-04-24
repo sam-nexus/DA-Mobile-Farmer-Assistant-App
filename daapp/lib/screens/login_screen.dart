@@ -20,6 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   final FocusNode _passwordFocusNode = FocusNode();
+  
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final success = await authProvider.login(
@@ -52,6 +54,11 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = false);
 
     if (success) {
+      
+      
+      final userLanguage = authProvider.currentUser?.language ?? 'English';
+      languageProvider.setLanguage(languageProvider.fromString(userLanguage));
+
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const MainAppScreen()),
@@ -66,7 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showSnackBar(BuildContext context, String messageKey, {Color backgroundColor = Colors.red}) {
+  void _showSnackBar(
+    BuildContext context,
+    String messageKey, {
+    Color backgroundColor = Colors.red,
+  }) {
     if (!mounted) return;
     final lang = Provider.of<LanguageProvider>(context, listen: false);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -85,11 +96,8 @@ class _LoginScreenState extends State<LoginScreen> {
     final languageProvider = Provider.of<LanguageProvider>(context);
     final isDarkMode = theme.brightness == Brightness.dark;
 
-    // Background adapts to theme
-    final backgroundColor = isDarkMode ? Colors.black : Colors.white;
-
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -264,7 +272,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 56,
                               child: ElevatedButton(
-                                onPressed: (_isLoading || authProvider.isLoading) ? null : () => _handleLogin(context),
+                                onPressed: (_isLoading || authProvider.isLoading)
+                                    ? null
+                                    : () => _handleLogin(context),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: theme.primaryColor,
                                   foregroundColor: Colors.white,

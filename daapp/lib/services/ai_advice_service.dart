@@ -11,22 +11,30 @@ class AiAdviceService {
   /// Generate farming advice using Gemini API in the specified language.
   /// [language] should be one of: 'en', 'am', 'om'.
   Future<String> generateAdvice(Weather current, List<Weather> forecast, String language) async {
+    const locationKey = 'general';
+    final cached = await getCachedAdvice(locationKey, language);
+    if (cached != null) return cached;
+
     final prompt = _buildWeatherPrompt(current, forecast, language);
-    return _callGemini(prompt, language);
+    final advice = await _callGemini(prompt, language);
+    await cacheAdvice(locationKey, language, advice);
+    return advice;
   }
 
   /// Generate a response to a user question in the specified language.
   Future<String> generateChatResponse(String userQuestion, String language) async {
     final prompt = _buildChatPrompt(userQuestion, language);
-    return _callGemini(prompt, language);
+    return await _callGemini(prompt, language);
   }
 
-  /// Common method to call Gemini API.
+  /// Common method to call Gemini API with improved error handling.
   Future<String> _callGemini(String prompt, String language) async {
     try {
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${EnvConfig.geminiApiKey}',
+      );
       final response = await http.post(
-        Uri.parse(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${EnvConfig.geminiApiKey}'),
+        url,
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
           'contents': [
@@ -35,58 +43,88 @@ class AiAdviceService {
                 {'text': prompt}
               ]
             }
-          ]
+          ],
+          'generationConfig': {
+            'temperature': 0.6,      // slightly higher for more detailed output
+            'topP': 0.8,
+            'topK': 40,
+          }
         }),
       );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        final text = data['candidates'][0]['content']['parts'][0]['text'];
-        return text;
+        try {
+          String text = data['candidates'][0]['content']['parts'][0]['text'] as String;
+          text = text.trim();
+          if (text.isEmpty || text.length < 20) {
+            return _getLocalizedFallback(language);
+          }
+          return text;
+        } catch (e) {
+          return _getLocalizedFallback(language);
+        }
       } else {
-        throw Exception('Failed to generate response: ${response.statusCode}');
+        print('Gemini API error: ${response.statusCode} - ${response.body}');
+        return _getLocalizedFallback(language);
       }
     } catch (e) {
-      // Return a localized fallback message based on language
+      print('Network error calling Gemini: $e');
       return _getLocalizedFallback(language);
     }
   }
 
+  /// Builds a prompt that sends only the temperature (plus a minimal condition) and asks for a medium paragraph.
   String _buildWeatherPrompt(Weather current, List<Weather> forecast, String language) {
-    String forecastSummary = forecast.take(3).map((w) {
-      return '${w.condition}, ${w.temperature}°C, humidity ${w.humidity}%';
-    }).join('; ');
+    // Extract only temperature and a one‑word condition for readability
+    final currentTemp = current.temperature;
+    final condition = current.condition.toLowerCase();
+    String conditionSummary;
+    if (condition.contains('sun') || condition.contains('clear')) conditionSummary = 'sunny';
+    else if (condition.contains('rain')) conditionSummary = 'rainy';
+    else if (condition.contains('cloud')) conditionSummary = 'cloudy';
+    else conditionSummary = 'fair';
 
-    String languageName = _getLanguageName(language);
+    // Optional: include a simple forecast temperature for the next day (still focused on temperature)
+    final nextTemp = forecast.isNotEmpty ? forecast[0].temperature : null;
+    final tempInfo = nextTemp != null
+        ? " Tomorrow's temperature will be around ${nextTemp}°C."
+        : '';
+
+    final weatherSummary = "Current temperature: ${currentTemp}°C, $conditionSummary.$tempInfo";
+
+    final languageName = _getLanguageName(language);
 
     return '''
-You are a farming assistant. Based on the weather data below, give concise, actionable advice for farmers. Focus on irrigation, crop protection, planting, and harvesting if relevant.
+You are an expert farming advisor for Ethiopian farmers. Based on the weather information below (focusing on temperature), give **detailed, practical advice** in a **medium‑length paragraph** (about 60‑100 words). 
+The advice should cover irrigation, crop protection, planting, or harvesting as relevant.
 
-Current weather:
-- Temperature: ${current.temperature}°C
-- Condition: ${current.condition}
-- Humidity: ${current.humidity}%
-- Wind speed: ${current.windSpeed} km/h
-- Rainfall: ${current.rainfall ?? 0} mm
-- Pressure: ${current.pressure} hPa
+Weather summary:
+$weatherSummary
 
-Next 3 days forecast: $forecastSummary
+IMPORTANT INSTRUCTIONS:
+1. Respond ONLY in $languageName.
+2. Do NOT use any other language.
+3. If $languageName is Amharic, write in Amharic script. If Afan Oromo, write in Latin script.
+4. Use simple words a farmer can easily understand.
+5. Write one coherent paragraph, not bullet points.
 
-Important: Respond in $languageName. Use simple language suitable for farmers.
-
-Advice (2‑3 sentences):
+Your advice:
 ''';
   }
 
   String _buildChatPrompt(String userQuestion, String language) {
-    String languageName = _getLanguageName(language);
-
+    final languageName = _getLanguageName(language);
     return '''
-You are a farming assistant. Answer the following farmer's question in a friendly, helpful manner. Give practical advice related to agriculture, crops, weather, market, or pests. Keep the answer concise (2‑3 sentences) and easy to understand.
+You are a friendly farming assistant. Answer the farmer's question below with practical advice. Keep it concise (2‑3 sentences) and easy to understand.
 
 Question: $userQuestion
 
-Important: you must Respond in $languageName. Use the given language plainily and suitable for farmers.
+IMPORTANT INSTRUCTIONS:
+1. Respond ONLY in $languageName.
+2. Do NOT use any other language.
+3. If $languageName is Amharic, write in Amharic script. If Afan Oromo, write in Latin script.
+4. Be helpful, accurate, and concise.
 
 Answer:
 ''';
@@ -95,7 +133,7 @@ Answer:
   String _getLanguageName(String language) {
     switch (language) {
       case 'am':
-        return 'Amharic';
+        return 'Amharic (አማርኛ)';
       case 'om':
         return 'Afan Oromo';
       default:
@@ -103,7 +141,6 @@ Answer:
     }
   }
 
-  /// Fallback message when Gemini API fails.
   String _getLocalizedFallback(String language) {
     switch (language) {
       case 'am':
@@ -115,22 +152,21 @@ Answer:
     }
   }
 
-  /// Fallback advice for weather (used when API fails).
+  /// Fallback advice for weather (used when API fails and no cache exists).
   String getFallbackAdvice(Weather current) {
-    if (current.temperature > 35) {
+    final temp = current.temperature;
+    if (temp > 35) {
       return 'High temperature alert! Ensure adequate irrigation and consider shading for sensitive crops.';
-    } else if (current.condition.toLowerCase().contains('rain')) {
-      return 'Rain expected. Good for crops, but watch for waterlogging. Delay pesticide spraying.';
-    } else if (current.humidity > 80) {
-      return 'High humidity may promote fungal diseases. Monitor crops and improve air circulation.';
-    } else if (current.windSpeed > 20) {
-      return 'Strong winds could damage plants. Secure stakes and consider windbreaks.';
+    } else if (temp < 15) {
+      return 'Low temperatures may slow crop growth. Use mulching to protect young plants.';
+    } else if (temp > 28 && temp <= 35) {
+      return 'Warm weather is good for growth, but monitor soil moisture. Irrigate early morning or late evening.';
     } else {
-      return 'Weather conditions are favourable for regular farming activities.';
+      return 'Weather conditions are favourable for regular farming activities. Maintain regular monitoring.';
     }
   }
 
-  /// Cache advice with a key based on location (city name) and language.
+  /// Cache advice with a key based on location and language.
   Future<void> cacheAdvice(String locationKey, String language, String advice) async {
     final prefs = await SharedPreferences.getInstance();
     final cacheKey = '$_adviceCachePrefix${locationKey}_$language';
@@ -145,7 +181,7 @@ Answer:
     final timestamp = prefs.getInt('${cacheKey}_timestamp');
     if (timestamp == null) return null;
     final age = DateTime.now().millisecondsSinceEpoch - timestamp;
-    if (age > cacheValidity.inMilliseconds) return null; // expired
+    if (age > cacheValidity.inMilliseconds) return null;
     return prefs.getString(cacheKey);
   }
 }

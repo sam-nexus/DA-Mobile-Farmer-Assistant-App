@@ -366,6 +366,51 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ኢሜይል (አማራጭ)',
         'afanOromo': 'Imeelii (Filannoo)',
       },
+      'recent_detections': {
+        'english': 'Recent Detections',
+        'amharic': 'የቅርብ ጊዜ ምርመራዎች',
+        'afanOromo': 'Sakatta’iinsa Dhiyoo',
+      },
+      'clear_all': {
+        'english': 'Clear All',
+        'amharic': 'ሁሉንም አጽዳ',
+        'afanOromo': 'Hunda Balleessi',
+      },
+      'prevention_tips': {
+        'english': 'Prevention Tips',
+        'amharic': 'የመከላከያ ምክሮች',
+        'afanOromo': 'Gorsa Ittisa',
+      },
+      'recommended_treatment': {
+        'english': 'Recommended Treatment',
+        'amharic': 'የሚመከር ህክምና',
+        'afanOromo': 'Yaala Gorfamu',
+      },
+      'description': {
+        'english': 'Description',
+        'amharic': 'መግለጫ',
+        'afanOromo': 'Ibsa',
+      },
+      'another_detection': {
+        'english': 'Another Detection',
+        'amharic': 'ሌላ ምርመራ',
+        'afanOromo': 'Sakatta’iinsa Biroo',
+      },
+      'ask_chatbot': {
+        'english': 'Ask Chatbot',
+        'amharic': 'ቻትቦትን ጠይቅ',
+        'afanOromo': 'Chatbot Gaafadhu',
+      },
+      'low_confidence': {
+        'english': 'Low Confidence',
+        'amharic': 'ዝቅተኛ እምነት',
+        'afanOromo': 'Amantaa Gadii',
+      },
+      'not_applicable': {
+        'english': 'Not Applicable',
+        'amharic': 'ተፈጻሚ አይደለም',
+        'afanOromo': 'Hin Fayyammu',
+      },
       'email_invalid': {
         'english': 'Please enter a valid email address',
         'amharic': 'እባክዎ ትክክለኛ የኢሜይል አድራሻ ያስገቡ',
@@ -668,29 +713,29 @@ class LanguageProvider extends ChangeNotifier {
       'how_to_capture': {
         'english': 'How to capture the perfect image',
         'amharic': 'ተስማሚ ምስል እንዴት እንደሚወሰድ',
-        'afanOromo': 'Sawwan gaarii akkamitti kaasuu danda\'u',
+        'afanOromo': 'Suuraa gaarii akkamitti kaasuu danda\'u',
       },
       'clear_close_up': {
         'english': 'Clear Close-up Image',
         'amharic': 'ግልጽ አቅራቢያ ምስል',
-        'afanOromo': 'Sawwan dhihoo ifaa',
+        'afanOromo': 'Suuraa ifaa fi dhihoo',
       },
       'capture_instruction': {
         'english':
             'Capture a clear, close-up image of the affected leaf area for accurate diagnosis',
         'amharic': 'ትክክለኛ ምርመራ ለማድረግ የተጎዳውን የቅጠል አካባቢ ግልጽ አቅራቢያ ምስል ይውሰዱ',
         'afanOromo':
-            'Qorannoo sirrii ta\'eef baala dhukkubaa irratti sawwan dhihoo ifaa kaasi',
+            'Qorannoo sirrii ta\'eef baala dhukkubaa irratti suuraa ifaa fi dhihoo kaasi',
       },
       'tap_to_capture': {
         'english': 'Tap to capture or select image',
         'amharic': 'ለመውሰድ ወይም ምስል ለመምረጥ ይንኩ',
-        'afanOromo': 'Kaasuuf yookaan sawwan filachuuf tuqi',
+        'afanOromo': 'Kaasuuf yookaan suuraa filachuuf tuqi',
       },
       'gallery': {
         'english': 'Gallery',
         'amharic': 'ጋሌሪ',
-        'afanOromo': 'Galaree',
+        'afanOromo': 'Galarii',
       },
       'camera': {
         'english': 'Camera',

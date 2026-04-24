@@ -25,12 +25,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool _hasMore = true;
   final ScrollController _scrollController = ScrollController();
   String? _error;
+  bool _isOfflineMode = false;
 
   // Cache keys
   static const String _cacheKey = 'community_posts_cache';
   static const String _cacheTimestampKey = 'community_posts_timestamp';
   static const Duration _cacheDuration = Duration(minutes: 5);
-  static const String _likedPostsKey = 'liked_posts'; // store liked post IDs
+  static const String _likedPostsKey = 'liked_posts';
 
   Set<int> _likedPostIds = {};
 
@@ -86,9 +87,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
         final List<dynamic> decoded = json.decode(cachedData);
         setState(() {
           _posts = decoded.cast<Map<String, dynamic>>();
-          _applyLikedStatusToPosts(); // apply local liked status
+          _applyLikedStatusToPosts();
           _isLoading = false;
           _hasMore = true;
+          _isOfflineMode = false;
         });
       } catch (e) {
         await _fetchFreshData(refresh: true);
@@ -105,13 +107,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
       setState(() {
         _isLoading = true;
         _error = null;
+        _isOfflineMode = false;
       });
     }
     if (!_hasMore && !refresh) return;
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final token = authProvider.token;
-    if (token == null) return;
+    if (token == null) {
+      setState(() {
+        _isLoading = false;
+        _error = 'Not authenticated';
+      });
+      return;
+    }
 
     try {
       final data = await _service.getFeed(token, page: _currentPage, limit: 10);
@@ -122,11 +131,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
         } else {
           _posts.addAll(newPosts);
         }
-        _applyLikedStatusToPosts(); // ensure liked status from local storage
+        _applyLikedStatusToPosts();
         _isLoading = false;
         _isRefreshing = false;
         _isLoadingMore = false;
         _hasMore = newPosts.length == 10;
+        _isOfflineMode = false;
+        _error = null;
       });
 
       // Cache first page only
@@ -139,12 +150,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
         );
       }
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _isRefreshing = false;
-        _isLoadingMore = false;
-        _error = e.toString();
-      });
+      // If we have no posts and refresh failed, show error
+      if (_posts.isEmpty) {
+        setState(() {
+          _isLoading = false;
+          _isRefreshing = false;
+          _isLoadingMore = false;
+          _error =
+              'Unable to load posts. Please check your internet connection.';
+          _isOfflineMode = true;
+        });
+      } else {
+        // We have cached data – show a non‑intrusive snackbar
+        setState(() {
+          _isRefreshing = false;
+          _isLoadingMore = false;
+          _isOfflineMode = true;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Using cached posts. Connect to internet for latest updates.',
+              ),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -152,7 +186,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (_scrollController.position.pixels >=
             _scrollController.position.maxScrollExtent - 200 &&
         !_isLoadingMore &&
-        _hasMore) {
+        _hasMore &&
+        !_isOfflineMode) {
+      // Don't try to load more when offline
       _isLoadingMore = true;
       _currentPage++;
       _fetchFreshData(refresh: false);
@@ -175,7 +211,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final oldLiked = _posts[postIndex]['is_liked'] ?? false;
     final oldCount = _posts[postIndex]['like_count'] as int;
 
-    // Optimistic update
     setState(() {
       if (oldLiked) {
         _likedPostIds.remove(postId);
@@ -187,7 +222,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _posts[postIndex]['is_liked'] = !oldLiked;
     });
 
-    // Save local liked set
     await _saveLikedPosts();
 
     try {
@@ -196,7 +230,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       } else {
         await _service.likePost(token, postId);
       }
-      // Update cache after successful like
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, json.encode(_posts));
     } catch (e) {
@@ -212,9 +245,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _posts[postIndex]['is_liked'] = oldLiked;
       });
       await _saveLikedPosts();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to update like: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to update like: $e')));
+      }
     }
   }
 
@@ -251,13 +286,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
       await _saveLikedPosts();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, json.encode(_posts));
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Post deleted')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Post deleted')));
+      }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     }
   }
 
@@ -304,13 +343,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     try {
       await _service.reportPost(token, postId, reasonController.text.trim());
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Post reported. Thank you.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Post reported. Thank you.')),
+        );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     }
   }
 
@@ -319,35 +362,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final authProvider = Provider.of<AuthProvider>(context);
     final currentFarmerId = authProvider.currentUser?.id;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
 
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
-
       appBar: AppBar(
         title: Text(
           'Community',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: isDarkMode ? Colors.white : Colors.black,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         centerTitle: false,
         elevation: 0,
-        backgroundColor: Colors.transparent,
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            image: DecorationImage(
-              image: const AssetImage('assets/images/community.jpg'),
-              fit: BoxFit.cover,
-              colorFilter: ColorFilter.mode(
-                Colors.black.withOpacity(0.4),
-                BlendMode.darken,
-              ),
-            ),
-          ),
-        ),
+        backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
-            color: Colors.white,
+            color: isDarkMode ? Colors.white : Colors.black,
             onPressed: () async {
               final result = await Navigator.push(
                 context,
@@ -361,30 +393,58 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
         ],
       ),
-
       body: Column(
         children: [
+          // Optional offline indicator
+          if (_isOfflineMode && _posts.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              color: Colors.orange.withOpacity(0.2),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.wifi_off, size: 16, color: Colors.orange),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Offline mode - showing cached posts',
+                    style: TextStyle(fontSize: 12, color: Colors.orange[700]),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _refresh,
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _error != null
+                  : _error != null && _posts.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
                         child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.error_outline,
+                            Icon(
+                              Icons.wifi_off,
                               size: 60,
-                              color: Colors.grey,
+                              color: isDarkMode ? Colors.white70 : Colors.grey,
                             ),
                             const SizedBox(height: 16),
-                            Text(_error!),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDarkMode
+                                    ? Colors.white70
+                                    : Colors.grey[600],
+                              ),
+                            ),
                             const SizedBox(height: 16),
                             ElevatedButton(
                               onPressed: _refresh,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Theme.of(context).primaryColor,
+                              ),
                               child: const Text('Retry'),
                             ),
                           ],
@@ -394,7 +454,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   : ListView.builder(
                       controller: _scrollController,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      itemCount: _posts.length + (_isLoadingMore ? 1 : 0),
+                      itemCount:
+                          _posts.length + (_isLoadingMore && _hasMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == _posts.length) {
                           return const Center(
@@ -440,6 +501,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 }
 
+// ---------------------------------------------------------------------
+// PostCard (updated with expert badge)
+// ---------------------------------------------------------------------
 class PostCard extends StatelessWidget {
   final Map<String, dynamic> post;
   final bool isOwnPost;
@@ -482,7 +546,9 @@ class PostCard extends StatelessWidget {
     final isLiked = post['is_liked'] ?? false;
     final likeCount = post['like_count'] ?? 0;
     final commentCount = post['comment_count'] ?? 0;
-    final isAdmin = post['author_role'] == 'admin';
+    final authorRole = post['author_role'] ?? 'farmer';
+    final isAdmin = authorRole == 'admin';
+    final isExpert = authorRole == 'expert';
 
     final avatarColor = isAdmin
         ? Colors.orange.shade100
@@ -503,13 +569,8 @@ class PostCard extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: avatarColor,
-                  child: Text(
-                    (post['farmer_name'] ?? 'U')[0].toUpperCase(),
-                    style: TextStyle(
-                      color: isAdmin ? Colors.white : Colors.black54,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  backgroundImage: const AssetImage(
+                    'assets/images/proIcon.jpg',
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -523,8 +584,8 @@ class PostCard extends StatelessWidget {
                             post['farmer_name'] ?? 'Farmer',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          if (isAdmin) ...[
-                            const SizedBox(width: 6),
+                          const SizedBox(width: 6),
+                          if (isAdmin)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 6,
@@ -542,7 +603,24 @@ class PostCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          ],
+                          if (isExpert)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.green,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'Verified Agricultural Expert',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                       Text(
@@ -630,7 +708,7 @@ class PostCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
-            // Action buttons (equal spacing)
+            // Action buttons
             Row(
               children: [
                 Expanded(

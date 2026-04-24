@@ -49,6 +49,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _currentPasswordController.clear();
       _newPasswordController.clear();
       _confirmPasswordController.clear();
+      final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
+      final userLanguage = authProvider.currentUser?.language ?? 'English';
+      languageProvider.setLanguage(languageProvider.fromString(userLanguage));
+      
       _showSnackBar(context, 'password_changed_success', backgroundColor: Colors.green);
     } else {
       _showSnackBar(context, authProvider.errorMessage ?? 'password_change_failed');

@@ -4,6 +4,7 @@ import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import '../screens/login_screen.dart';
 import 'my_posts_screen.dart';
+import '../screens/welcome_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -58,6 +59,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = authProvider.currentUser;
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
+    final isExpert = user?.authorRole?.toLowerCase() == 'expert';
 
     if (_isLoading) {
       return Scaffold(
@@ -97,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // Profile Header (unchanged)
+            // Profile Header
             Container(
               padding: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(
@@ -116,7 +118,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Column(
                 children: [
-                  // Profile Picture (unchanged)
+                  // Profile Picture
                   Stack(
                     alignment: Alignment.center,
                     children: [
@@ -169,8 +171,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(60),
-                          child: Image.network(
-                            user?.profileImage ?? 'https://i.pravatar.cc/300',
+                          child: Image.asset(
+                            'assets/images/proIcon.jpg',
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
@@ -234,24 +236,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+                      // Role badge (Expert or Farmer)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: theme.primaryColor.withOpacity(0.1),
+                          color: isExpert
+                              ? Colors.orange.withOpacity(0.1)
+                              : theme.primaryColor.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text(
-                          languageProvider.getLocalizedString(
-                            'verified_farmer',
-                          ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.primaryColor,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isExpert)
+                              const Icon(
+                                Icons.verified,
+                                color: Colors.orange,
+                                size: 14,
+                              ),
+                            if (isExpert) const SizedBox(width: 6),
+                            Text(
+                              isExpert
+                                  ? languageProvider.getLocalizedString(
+                                      'verified_expert',
+                                    )
+                                  : languageProvider.getLocalizedString(
+                                      'farmer',
+                                    ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isExpert
+                                    ? Colors.orange
+                                    : theme.primaryColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -261,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Profile Information Card with "My Posts" button
+            // Profile Information Card
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
@@ -297,32 +320,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    // Region
                     _buildInfoRow(
                       icon: Icons.location_on_outlined,
                       title: languageProvider.getLocalizedString('region'),
-                      value:
-                          user?.region ??
+                      value: user?.region ??
                           languageProvider.getLocalizedString('not_set'),
                       theme: theme,
                     ),
                     const Divider(height: 30),
+                    // Language
                     _buildInfoRow(
                       icon: Icons.language_outlined,
                       title: languageProvider.getLocalizedString('language'),
-                      value:
-                          user?.language ??
+                      value: user?.language ??
                           languageProvider.getLocalizedString('english'),
                       theme: theme,
                     ),
                     const Divider(height: 30),
+                    // Member since (actual registration date)
                     _buildInfoRow(
                       icon: Icons.calendar_today_outlined,
-                      title: languageProvider.getLocalizedString(
-                        'member_since',
-                      ),
+                      title: languageProvider.getLocalizedString('member_since'),
                       value: user?.registrationDate != null
-                          ? '${user!.registrationDate.year}-${user.registrationDate.month}'
-                          : '2024',
+                          ? '${user!.registrationDate.year}'
+                          : languageProvider.getLocalizedString('recent'),
+                      theme: theme,
+                    ),
+                    const Divider(height: 30),
+                    // Role (non-editable)
+                    _buildInfoRow(
+                      icon: Icons.person_outline,
+                      title: languageProvider.getLocalizedString('role'),
+                      value: isExpert
+                          ? languageProvider.getLocalizedString('expert')
+                          : languageProvider.getLocalizedString('farmer'),
                       theme: theme,
                     ),
                     const Divider(height: 30),
@@ -369,12 +401,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             const SizedBox(height: 24),
 
-            // Logout Button
+            // Logout Button - navigates directly to WelcomeScreen
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               child: ElevatedButton(
-                onPressed: () =>
-                    _showLogoutConfirmation(context, languageProvider),
+                onPressed: () => _performLogout(context, languageProvider),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red.withOpacity(0.1),
                   foregroundColor: Colors.red,
@@ -571,9 +602,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           keyboardType: TextInputType.emailAddress,
                         ),
                         const SizedBox(height: 16),
-                        // Language dropdown
+                        // Region dropdown (editable)
                         DropdownButtonFormField<String>(
-                          value: _selectedLanguage,
+                          initialValue: user?.region,
+                          decoration: InputDecoration(
+                            labelText: languageProvider.getLocalizedString(
+                              'region',
+                            ),
+                            prefixIcon: Icon(
+                              Icons.location_on_outlined,
+                              color: theme.primaryColor,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: theme.primaryColor),
+                            ),
+                          ),
+                          items: _getRegionItems(languageProvider),
+                          onChanged: (value) => _regionController.text = value!,
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return languageProvider.getLocalizedString(
+                                'region_required',
+                              );
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        // Language dropdown (editable)
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedLanguage,
                           decoration: InputDecoration(
                             labelText: languageProvider.getLocalizedString(
                               'preferred_language',
@@ -650,9 +712,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               );
                               final updatedUser = user!.copyWith(
                                 name: _nameController.text,
-                                phone: _phoneController
-                                    .text, // phone remains same (read-only)
+                                phone: _phoneController.text,
                                 email: _emailController.text,
+                                region: _regionController.text,
                                 language: _selectedLanguage,
                               );
                               final success = await authProvider.updateProfile(
@@ -670,7 +732,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     backgroundColor: Colors.green,
                                   ),
                                 );
-                                // Reload profile data
                                 await _loadUserData();
                               } else if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -708,110 +769,54 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showLogoutConfirmation(
-    BuildContext context,
-    LanguageProvider languageProvider,
-  ) {
-    final theme = Theme.of(context);
+  List<DropdownMenuItem<String>> _getRegionItems(LanguageProvider lp) {
+    final regions = [
+      'Addis Ababa',
+      'Oromia',
+      'Amhara',
+      'Tigray',
+      'SNNPR',
+      'Afar',
+      'Somali',
+    ];
+    return regions.map((region) {
+      return DropdownMenuItem<String>(
+        value: region,
+        child: Text(region),
+      );
+    }).toList();
+  }
+
+  void _performLogout(BuildContext context, LanguageProvider languageProvider) {
     showDialog(
       context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.logout_outlined, color: Colors.red, size: 30),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                languageProvider.getLocalizedString('logout'),
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                languageProvider.getLocalizedString('logout_confirmation'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: theme.colorScheme.onSurface.withOpacity(0.6),
-                ),
-              ),
-              const SizedBox(height: 30),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        languageProvider.getLocalizedString('cancel'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        // Close the dialog first
-                        Navigator.pop(context);
-
-                        // Wait a tiny bit to ensure the dialog is fully dismissed
-                        await Future.delayed(Duration(milliseconds: 100));
-
-                        final authProvider = Provider.of<AuthProvider>(
-                          context,
-                          listen: false,
-                        );
-                        await authProvider.logout();
-
-                        if (!mounted) return;
-
-                        // Navigate after the current frame completes
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          Navigator.pushAndRemoveUntil(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const LoginScreen(),
-                            ),
-                            (route) => false,
-                          );
-                        });
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        languageProvider.getLocalizedString('logout'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(languageProvider.getLocalizedString('logout')),
+        content: Text(languageProvider.getLocalizedString('logout_confirmation')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(languageProvider.getLocalizedString('cancel')),
           ),
-        ),
+          TextButton(
+            onPressed: () async {
+              // Close the dialog
+              Navigator.pop(ctx);
+              final authProvider = Provider.of<AuthProvider>(context, listen: false);
+              await authProvider.logout();
+              if (!mounted) return;
+              // Clear entire navigation stack and go to WelcomeScreen
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                (route) => false,
+              );
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: Text(languageProvider.getLocalizedString('logout')),
+          ),
+        ],
       ),
     );
   }

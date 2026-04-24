@@ -9,6 +9,7 @@ class User {
   final String? email;
   final String region;
   final String language;
+  final String authorRole;
   final String? profileImage;
   final DateTime registrationDate;
   final List<String> favoriteCrops;
@@ -20,6 +21,7 @@ class User {
     this.email,
     required this.region,
     required this.language,
+    required this.authorRole,
     this.profileImage,
     required this.registrationDate,
     this.favoriteCrops = const ['Maize', 'Wheat', 'Teff'],
@@ -36,6 +38,7 @@ class User {
     String? profileImage,
     DateTime? registrationDate,
     List<String>? favoriteCrops,
+    String? authorRole,
   }) {
     return User(
       id: id ?? this.id,
@@ -44,6 +47,7 @@ class User {
       email: email ?? this.email,
       region: region ?? this.region,
       language: language ?? this.language,
+      authorRole: authorRole ?? this.authorRole,
       profileImage: profileImage ?? this.profileImage,
       registrationDate: registrationDate ?? this.registrationDate,
       favoriteCrops: favoriteCrops ?? this.favoriteCrops,
@@ -59,6 +63,7 @@ class User {
       'email': email,
       'region': region,
       'language': language,
+      'author_role': authorRole,
       'profileImage': profileImage,
       'registrationDate': registrationDate.toIso8601String(),
       'favoriteCrops': favoriteCrops,
@@ -74,6 +79,7 @@ class User {
       email: map['email'] as String?,
       region: map['region'] as String,
       language: map['language'] as String,
+      authorRole: map['author_role'] as String,
       profileImage: map['profileImage'] as String?,
       registrationDate: DateTime.parse(map['registrationDate'] as String),
       favoriteCrops: List<String>.from(map['favoriteCrops'] as List? ?? ['Maize', 'Wheat', 'Teff']),
@@ -203,6 +209,7 @@ class User {
       'email': email ?? 'Not provided',
       'region': localizedRegion,
       'language': currentLanguage,
+      'author_role': authorRole,
     };
   }
 
@@ -232,12 +239,13 @@ class User {
         language.hashCode ^
         profileImage.hashCode ^
         registrationDate.hashCode ^
-        favoriteCrops.hashCode;
+        favoriteCrops.hashCode ^
+        authorRole.hashCode;
   }
 
   @override
   String toString() {
-    return 'User(id: $id, name: $name, phone: $phone, email: $email, region: $region, language: $language, registrationDate: $registrationDate, favoriteCrops: $favoriteCrops)';
+    return 'User(id: $id, name: $name, phone: $phone, email: $email, region: $region, language: $language, authorRole: $authorRole, registrationDate: $registrationDate, favoriteCrops: $favoriteCrops)';
   }
 }
 

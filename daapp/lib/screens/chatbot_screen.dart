@@ -6,7 +6,7 @@ import 'package:farmer_assistant/models/chat.dart';
 import 'package:farmer_assistant/services/gemini_service.dart';
 
 // App Colors
-class AppColors {
+class AppColorss {
   static const Color primaryGreen = Color(0xFF2E7D32);
   static const Color secondaryGreen = Color(0xFF4CAF50);
   static const Color lightGreen = Color(0xFFE8F5E9);
@@ -16,7 +16,8 @@ class AppColors {
 }
 
 class ChatbotScreen extends StatefulWidget {
-  const ChatbotScreen({super.key});
+  final String? initialQuery;
+  const ChatbotScreen({super.key, this.initialQuery});
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -26,15 +27,17 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
-  final GeminiService _geminiService = GeminiService();
+  late GeminiService _geminiService;
 
   List<ChatMessage> _messages = [];
   bool _isLoading = false;
   bool _isTyping = false;
+  bool _hasProcessedInitialQuery = false;
 
   @override
   void initState() {
     super.initState();
+    _geminiService = GeminiService();
   }
 
   @override
@@ -51,6 +54,57 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           timestamp: DateTime.now(),
         ),
       ];
+    }
+
+    // Process initial query if provided and not already processed
+    if (!_hasProcessedInitialQuery && widget.initialQuery != null && widget.initialQuery!.isNotEmpty) {
+      _hasProcessedInitialQuery = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _sendInitialQuery(languageProvider, widget.initialQuery!);
+      });
+    }
+  }
+
+  Future<void> _sendInitialQuery(LanguageProvider languageProvider, String query) async {
+    // Add user message
+    setState(() {
+      _messages.add(ChatMessage(
+        id: 'user_init_${DateTime.now().millisecondsSinceEpoch}',
+        text: query,
+        isUser: true,
+        timestamp: DateTime.now(),
+      ));
+      _isLoading = true;
+      _isTyping = true;
+    });
+    _scrollToBottom();
+
+    try {
+      final response = await _geminiService.getFarmingResponse(query);
+      setState(() {
+        _messages.add(ChatMessage(
+          id: 'ai_init_${DateTime.now().millisecondsSinceEpoch}',
+          text: response,
+          isUser: false,
+          timestamp: DateTime.now(),
+        ));
+        _isLoading = false;
+        _isTyping = false;
+      });
+      _scrollToBottom();
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _isTyping = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(languageProvider.getLocalizedString('ai_error')),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      debugPrint('Error getting AI response for initial query: $e');
     }
   }
 
@@ -101,7 +155,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   width: screenHeight * 0.04,
                   height: screenHeight * 0.04,
                   decoration: BoxDecoration(
-                    color: AppColors.primaryGreen,
+                    color: AppColorss.primaryGreen,
                     shape: BoxShape.circle,
                   ),
                   child: Center(
@@ -133,7 +187,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         style: TextStyle(
                           fontSize: appBarSubtitleSize,
                           color: _isTyping
-                              ? AppColors.primaryGreen
+                              ? AppColorss.primaryGreen
                               : (isDarkMode ? const Color(0xFFAAAAAA) : const Color(0xFF666666)),
                         ),
                       ),
@@ -160,7 +214,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           // Chat Messages
           Expanded(
             child: Container(
-              color: isDarkMode ? Colors.black : AppColors.lightGray,
+              color: isDarkMode ? Colors.black : AppColorss.lightGray,
               child: ListView.builder(
                 controller: _scrollController,
                 padding: EdgeInsets.symmetric(
@@ -181,7 +235,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             ),
           ),
 
-          // Message Input (without quick questions and mic)
+          // Message Input
           Container(
             padding: EdgeInsets.fromLTRB(
               screenWidth * 0.03,
@@ -257,7 +311,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   width: screenHeight * 0.045,
                   height: screenHeight * 0.045,
                   decoration: BoxDecoration(
-                    color: _isLoading ? Colors.grey : AppColors.primaryGreen,
+                    color: _isLoading ? Colors.grey : AppColorss.primaryGreen,
                     shape: BoxShape.circle,
                   ),
                   child: _isLoading

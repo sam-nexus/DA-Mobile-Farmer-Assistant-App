@@ -101,6 +101,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final token = authProvider.token;
     if (token == null) {
       setState(() => _isLoading = false);
+      _showErrorSnackBar('Not authenticated. Please log in again.');
       return;
     }
 
@@ -122,10 +123,35 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       }
       Navigator.pop(context, true);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      // Determine if it's a network/connection error
+      String errorMessage = 'An unexpected error occurred. Please try again.';
+      if (e is SocketException ||
+          e.toString().contains('SocketException') ||
+          e.toString().contains('Connection refused') ||
+          e.toString().contains('Failed host lookup') ||
+          e.toString().contains('Network is unreachable')) {
+        errorMessage = 'No internet connection. Please check your network and try again.';
+      } else if (e.toString().contains('TimeoutException')) {
+        errorMessage = 'Connection timeout. Please try again.';
+      } else if (e.toString().contains('HandshakeException')) {
+        errorMessage = 'Secure connection failed. Please check your internet.';
+      }
+      _showErrorSnackBar(errorMessage);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override

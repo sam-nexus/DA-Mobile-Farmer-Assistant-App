@@ -4,7 +4,7 @@ import 'package:farmer_assistant/providers/auth_provider.dart';
 import 'package:farmer_assistant/providers/theme_provider.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import 'package:farmer_assistant/services/notification_service.dart';
-import 'dashboard_screen.dart';
+import 'dashboard_screen.dart'; // contains SafeDashboard
 import 'weather_screen.dart';
 import 'market_screen.dart';
 import 'disease_screen.dart';
@@ -23,9 +23,10 @@ class MainAppScreen extends StatefulWidget {
   State<MainAppScreen> createState() => _MainAppScreenState();
 }
 
-class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserver {
-  int _currentIndex = 0; // start at Community? No, start at Home (index 0). We'll keep 0.
-  final PageController _pageController = PageController();
+class _MainAppScreenState extends State<MainAppScreen>
+    with WidgetsBindingObserver {
+  int _currentIndex = 0;
+  final PageController _pageController = PageController(initialPage: 0);
   bool _showChatbotButton = true;
   int _unreadCount = 0;
   final NotificationService _notificationService = NotificationService();
@@ -33,12 +34,13 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
   // Global key to allow external refresh (e.g., from FCM handler)
   static final GlobalKey<_MainAppScreenState> navigatorStateKey = GlobalKey();
 
+  // Use SafeDashboard directly – it already contains error handling and a rebuild after first frame
   final List<Widget> _screens = [
-    const DashboardScreen(),
-    const WeatherScreen(),
-    const CommunityScreen(),   // new Community tab in the center
-    const DiseaseDetectionScreen(),
-    const MarketScreen(),
+    const SafeDashboard(key: PageStorageKey('dashboard')),
+    const WeatherScreen(key: PageStorageKey('weather')),
+    const CommunityScreen(key: PageStorageKey('community')),
+    const DiseaseDetectionScreen(key: PageStorageKey('disease')),
+    const MarketScreen(key: PageStorageKey('market')),
   ];
 
   @override
@@ -66,7 +68,9 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (authProvider.token == null) return;
 
-    final count = await _notificationService.getUnreadCount(authProvider.token!);
+    final count = await _notificationService.getUnreadCount(
+      authProvider.token!,
+    );
     if (mounted && _unreadCount != count) {
       setState(() {
         _unreadCount = count;
@@ -142,7 +146,7 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
         : (isSmallScreen ? screenHeight * 0.024 : screenHeight * 0.025);
 
     return Scaffold(
-      key: navigatorStateKey, // assign global key
+      key: navigatorStateKey,
       appBar: _buildCustomAppBar(
         context,
         themeProvider,
@@ -286,9 +290,7 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
               backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
               child: CircleAvatar(
                 radius: screenHeight * 0.018,
-                backgroundImage: NetworkImage(
-                  user?.profileImage ?? 'https://i.pravatar.cc/300',
-                ),
+                backgroundImage: const AssetImage('assets/images/proIcon.jpg'),
               ),
             ),
           ),

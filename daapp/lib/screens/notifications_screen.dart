@@ -156,7 +156,6 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   void _showNotificationDetail(Map<String, dynamic> notification) {
     final isRead = notification['read'];
 
-    // If not read, mark as read immediately when opening detail
     if (!isRead) {
       _markAsRead(notification['id'].toString());
     }
@@ -170,7 +169,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).scaffoldBackgroundColor,
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(
@@ -180,12 +179,16 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Message',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).textTheme.bodyLarge?.color,
+                    ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close, color: Theme.of(context).iconTheme.color),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -193,12 +196,16 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               const SizedBox(height: 16),
               Text(
                 notification['message'],
-                style: const TextStyle(fontSize: 16, height: 1.4),
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.4,
+                  color: Theme.of(context).textTheme.bodyMedium?.color,
+                ),
               ),
               const SizedBox(height: 20),
               Text(
                 formattedTime,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
               ),
               const SizedBox(height: 20),
               Align(
@@ -238,6 +245,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     super.build(context);
     final theme = Theme.of(context);
     final languageProvider = context.watch<LanguageProvider>();
+    final isDarkMode = theme.brightness == Brightness.dark;
     final filtered = _filteredNotifications;
 
     final grouped = <String, List<Map<String, dynamic>>>{};
@@ -248,20 +256,24 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          color: Colors.green,
+          color: Theme.of(context).primaryColor,
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           languageProvider.getLocalizedString('notifications'),
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20, color: Colors.black),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 20,
+            color: theme.textTheme.titleLarge?.color,
+          ),
         ),
         centerTitle: false,
         elevation: 0,
-        backgroundColor: Colors.white,
+        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
         actions: [
           if (_notifications.isNotEmpty) ...[
             if (_unreadCount > 0)
@@ -276,14 +288,18 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 ),
               ),
             IconButton(
-              icon: Icon(_showUnreadOnly ? Icons.filter_alt_off : Icons.filter_alt, color: Colors.black54),
+              icon: Icon(
+                _showUnreadOnly ? Icons.filter_alt_off : Icons.filter_alt,
+                color: theme.iconTheme.color,
+              ),
               onPressed: _toggleUnreadFilter,
               tooltip: _showUnreadOnly
                   ? languageProvider.getLocalizedString('show_all')
                   : languageProvider.getLocalizedString('show_unread_only'),
             ),
             IconButton(
-              icon: const Icon(Icons.done_all, color: Colors.black54),
+              icon: const Icon(Icons.done_all),
+              color: theme.iconTheme.color,
               onPressed: _unreadCount > 0 ? _markAllAsRead : null,
               tooltip: languageProvider.getLocalizedString('mark_all_as_read'),
             ),
@@ -342,7 +358,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.grey.shade700,
+                                    color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
                                     letterSpacing: 0.2,
                                   ),
                                 ),
@@ -383,6 +399,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   }
 
   Widget _buildEmptyState(ThemeData theme, LanguageProvider languageProvider) {
+    final isDarkMode = theme.brightness == Brightness.dark;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32.0),
@@ -405,7 +422,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             const SizedBox(height: 24),
             Text(
               languageProvider.getLocalizedString('no_notifications'),
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: theme.textTheme.headlineSmall?.color,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -413,7 +434,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                   ? languageProvider.getLocalizedString('all_notifications_read')
                   : languageProvider.getLocalizedString('all_caught_up'),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 16, color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
             ),
             const SizedBox(height: 32),
             if (_showUnreadOnly)
@@ -439,8 +460,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   ) {
     final isRead = notification['read'] as bool;
     final time = notification['time'] as DateTime;
+    final isDarkMode = theme.brightness == Brightness.dark;
 
-    // Message preview (first 50 characters)
     String messagePreview = notification['message'];
     if (messagePreview.length > 50) {
       messagePreview = '${messagePreview.substring(0, 50)}...';
@@ -451,6 +472,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       elevation: 1.5,
       shadowColor: Colors.black.withOpacity(0.05),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      color: theme.cardColor,
       child: InkWell(
         onTap: () => _showNotificationDetail(notification),
         borderRadius: BorderRadius.circular(20),
@@ -483,7 +505,9 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
-                        color: isRead ? Colors.grey.shade700 : Colors.black87,
+                        color: isRead
+                            ? (isDarkMode ? Colors.white70 : Colors.grey.shade700)
+                            : theme.textTheme.bodyLarge?.color,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -493,7 +517,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                       _formatTime(time, languageProvider),
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey.shade500,
+                        color: theme.hintColor,
                       ),
                     ),
                   ],
