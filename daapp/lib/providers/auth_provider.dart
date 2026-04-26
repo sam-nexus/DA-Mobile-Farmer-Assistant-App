@@ -203,7 +203,6 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ---------- REGISTER (UPDATED with region and language) ----------
   Future<bool> register({
     required String name,
     required String phone,
@@ -232,7 +231,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
-      // Name validation – only letters and spaces
+      // Name validation
       final nameTrimmed = name.trim();
       if (nameTrimmed.isEmpty) {
         _errorMessage = 'Name cannot be empty';
@@ -247,11 +246,10 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
-      // Email validation (if provided)
+      // Email validation (only if provided and not empty)
+      String? emailToSend;
       if (email != null && email.trim().isNotEmpty) {
         final emailTrimmed = email.trim();
-        // Basic email regex: letters/numbers/dots/underscores/hyphens before @,
-        // then domain with at least one dot.
         if (!RegExp(
           r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
         ).hasMatch(emailTrimmed)) {
@@ -260,6 +258,7 @@ class AuthProvider with ChangeNotifier {
           notifyListeners();
           return false;
         }
+        emailToSend = emailTrimmed;
       }
 
       final response = await http.post(
@@ -268,9 +267,7 @@ class AuthProvider with ChangeNotifier {
         body: json.encode({
           'name': nameTrimmed,
           'phone': cleanedPhone,
-          'email': (email != null && email.trim().isNotEmpty)
-              ? email.trim()
-              : null,
+          'email': emailToSend,
           'password': password,
           'region': region,
           'language': language,
@@ -280,34 +277,43 @@ class AuthProvider with ChangeNotifier {
       Map<String, dynamic> data = {};
       try {
         data = json.decode(response.body);
-      } catch (e) {
-        // ignore
-      }
+      } catch (e) {}
 
-      final farmer = data['farmer'] as Map<String, dynamic>?;
-        if (farmer == null) {
-          _errorMessage = 'Invalid response: missing farmer data.';
-          _isLoading = false;
-          notifyListeners();
-          return false;
-        }
-
-      if (response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         _token = data['token'] ?? data['accessToken'];
 
+        // Handle nested farmer object
+        Map<String, dynamic> userData;
+        if (data.containsKey('farmer') && data['farmer'] is Map) {
+          userData = data['farmer'] as Map<String, dynamic>;
+        } else if (data.containsKey('user') && data['user'] is Map) {
+          userData = data['user'] as Map<String, dynamic>;
+        } else {
+          userData = data;
+        }
+
+        final userId =
+            (userData['farmerId'] ?? userData['id'] ?? userData['userId'])
+                ?.toString() ??
+            DateTime.now().millisecondsSinceEpoch.toString();
+        final userName =
+            userData['name'] ?? userData['full_name'] ?? nameTrimmed;
+        final userPhone = userData['phone'] ?? cleanedPhone;
+        final userEmail = userData['email'] ?? emailToSend;
+        final userRegion = userData['region'] ?? region;
+        final userLanguage = userData['language'] ?? language;
+        final userProfileImage =
+            userData['profileImage'] ?? 'https://i.pravatar.cc/300';
+
         _currentUser = User(
-          id:
-              data['farmerId']?.toString() ??
-              DateTime.now().millisecondsSinceEpoch.toString(),
-          name: nameTrimmed,
-          phone: cleanedPhone,
-          email: (email != null && email.trim().isNotEmpty)
-              ? email.trim()
-              : null,
-          region: region,
-          authorRole: farmer['role'],
-          language: language,
-          profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
+          id: userId,
+          name: userName,
+          phone: userPhone,
+          email: userEmail,
+          region: userRegion,
+          authorRole: 'farmer', // default role
+          language: userLanguage,
+          profileImage: userProfileImage,
           registrationDate: DateTime.now(),
         );
         await _saveUserToPrefs(_currentUser!, token: _token);
@@ -324,6 +330,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e) {
+      debugPrint('Register error: $e');
       _errorMessage = 'Network error. Please try again.';
       _isLoading = false;
       notifyListeners();
@@ -385,7 +392,6 @@ class AuthProvider with ChangeNotifier {
           return false;
         }
 
-        
         _currentUser = User(
           id: userData['farmerId']?.toString() ?? _currentUser?.id ?? '',
           name: userData['full_name'] ?? _currentUser?.name ?? '',

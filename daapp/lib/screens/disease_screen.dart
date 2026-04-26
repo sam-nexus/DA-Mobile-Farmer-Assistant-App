@@ -7,9 +7,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:tflite_flutter/tflite_flutter.dart' as tfl;
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
 import 'package:farmer_assistant/theme/colors.dart';
 import 'package:farmer_assistant/providers/language_provider.dart';
 import 'package:farmer_assistant/screens/chatbot_screen.dart';
+import 'package:farmer_assistant/providers/auth_provider.dart';
+import 'package:farmer_assistant/providers/language_provider.dart';
 
 class DiseaseDetectionScreen extends StatefulWidget {
   const DiseaseDetectionScreen({super.key});
@@ -37,13 +41,20 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   static const String _historyKey = 'disease_detection_history';
   static const int _maxHistory = 20;
 
+  // Pending sync queue key
+  static const String _pendingSyncKey = 'pending_sync_queue';
+
   // Confidence threshold
   static const double _confidenceThreshold = 85.0;
+
+  // API base URL (same as used elsewhere)
+  final String _baseUrl = 'https://daapp-admin.onrender.com';
 
   @override
   void initState() {
     super.initState();
     _loadModel();
+    _retryPendingSyncs(); // retry any failed syncs from previous sessions
   }
 
   @override
@@ -52,12 +63,91 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     super.dispose();
   }
 
+  // ----------------------------------------------------------------------
+  // Sync logic (without connectivity_plus)
+  // ----------------------------------------------------------------------
+  Future<void> _addToPendingSync(Map<String, dynamic> detectionData) async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? existingJson = prefs.getString(_pendingSyncKey);
+    List<dynamic> pending = existingJson != null ? json.decode(existingJson) : [];
+    pending.add(detectionData);
+    await prefs.setString(_pendingSyncKey, json.encode(pending));
+  }
+
+  Future<void> _retryPendingSyncs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? existingJson = prefs.getString(_pendingSyncKey);
+    if (existingJson == null) return;
+    final List<dynamic> pending = json.decode(existingJson);
+    if (pending.isEmpty) return;
+
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final token = authProvider.token;
+    if (token == null) return;
+
+    final List<dynamic> failed = [];
+    for (var data in pending) {
+      final success = await _sendDetectionToBackend(data, token);
+      if (!success) failed.add(data);
+    }
+    if (failed.isEmpty) {
+      await prefs.remove(_pendingSyncKey);
+    } else {
+      await prefs.setString(_pendingSyncKey, json.encode(failed));
+    }
+  }
+
+  Future<bool> _sendDetectionToBackend(Map<String, dynamic> data, String token) async {
+    try {
+      final url = Uri.parse('$_baseUrl/api/diseases/sync');
+      final response = await http.post(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: json.encode(data),
+      );
+      return response.statusCode == 201;
+    } catch (e) {
+      debugPrint('Sync error: $e');
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Location helper
+  // ----------------------------------------------------------------------
+  Future<Map<String, double>?> _getCurrentLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission != LocationPermission.always && permission != LocationPermission.whileInUse) {
+          return null;
+        }
+      }
+      if (permission == LocationPermission.deniedForever) return null;
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+      );
+      return {'latitude': position.latitude, 'longitude': position.longitude};
+    } catch (e) {
+      debugPrint('Location error: $e');
+      return null;
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Model loading (unchanged)
+  // ----------------------------------------------------------------------
   Future<void> _loadModel() async {
     try {
       _interpreter = await tfl.Interpreter.fromAsset(
         'assets/models/corn_detector.tflite',
       );
-
       try {
         final labelsRaw = await rootBundle.loadString('assets/models/labels.txt');
         if (labelsRaw.isNotEmpty) {
@@ -68,7 +158,6 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       } catch (e) {
         _labels = ['Blight', 'Common_Rust', 'Gray_Leaf_Spot', 'Healthy', 'Non_Corn'];
       }
-
       setState(() => _modelLoaded = true);
       debugPrint('Model loaded successfully. Labels: $_labels');
     } catch (e) {
@@ -81,11 +170,13 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     }
   }
 
+  // ----------------------------------------------------------------------
+  // Preprocessing & prediction (unchanged)
+  // ----------------------------------------------------------------------
   Future<List<List<List<List<double>>>>> _preprocessImage(XFile imageFile) async {
     final bytes = await imageFile.readAsBytes();
     img.Image? original = img.decodeImage(bytes);
     if (original == null) throw Exception('Failed to decode image');
-
     final resized = img.copyResize(original, width: _inputSize, height: _inputSize);
     final input = List.generate(
       1,
@@ -97,7 +188,6 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
         ),
       ),
     );
-
     for (int y = 0; y < _inputSize; y++) {
       for (int x = 0; x < _inputSize; x++) {
         final pixel = resized.getPixel(x, y);
@@ -111,12 +201,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
 
   Future<Map<String, dynamic>> _predictDisease(XFile imageFile) async {
     if (!_modelLoaded) throw Exception('Model not loaded');
-
     final input = await _preprocessImage(imageFile);
     final output = List.generate(1, (_) => List.filled(_labels.length, 0.0));
-
     _interpreter.run(input, output);
-
     final predictions = output[0];
     int predictedIndex = 0;
     double maxConfidence = 0.0;
@@ -126,10 +213,8 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
         predictedIndex = i;
       }
     }
-
     final confidence = maxConfidence * 100;
     final predictedClass = _labels[predictedIndex];
-
     return {
       'class': predictedClass,
       'confidence': confidence,
@@ -138,7 +223,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     };
   }
 
-  // --- Image picking methods ---
+  // ----------------------------------------------------------------------
+  // Image picking (unchanged)
+  // ----------------------------------------------------------------------
   Future<void> _pickImageFromGallery() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
@@ -167,6 +254,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     }
   }
 
+  // ----------------------------------------------------------------------
+  // Analysis & sync integration (modified to queue on failure)
+  // ----------------------------------------------------------------------
   Future<void> _startAnalysis() async {
     if (_selectedImage == null) return;
 
@@ -214,8 +304,38 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
           'showFullInfo': showFullInfo,
         };
       });
-      // Save to history using the display values (overridden for low confidence)
+
+      // Save to local history (always)
       await _saveDetectionToHistory(displayClass, displayConfidence, _selectedImage!.path);
+
+      // --- Backend sync (try immediately, queue if fails) ---
+      final syncDiseaseName = _normalizeDiseaseName(originalClass);
+      final syncConfidence = originalConfidence;
+      final location = await _getCurrentLocation();
+      final syncData = {
+        'diseaseName': syncDiseaseName,
+        'confidence': syncConfidence,
+      };
+      if (location != null) {
+        syncData['location'] = {
+          'latitude': location['latitude'],
+          'longitude': location['longitude'],
+        };
+      }
+
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final token = authProvider.token;
+      if (token != null) {
+        final success = await _sendDetectionToBackend(syncData, token);
+        if (!success) {
+          await _addToPendingSync(syncData);
+        } else {
+          // If this sent successfully, try to flush any pending queue
+          await _retryPendingSyncs();
+        }
+      } else {
+        await _addToPendingSync(syncData);
+      }
     } catch (e) {
       debugPrint('Prediction error: $e');
       setState(() {
@@ -228,6 +348,26 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     }
   }
 
+  String _normalizeDiseaseName(String raw) {
+    switch (raw.toLowerCase()) {
+      case 'blight':
+        return 'blight';
+      case 'common_rust':
+        return 'common_rust';
+      case 'gray_leaf_spot':
+        return 'gray_leaf_spot';
+      case 'healthy':
+        return 'healthy';
+      case 'non_corn':
+        return 'non_corn';
+      default:
+        return raw.toLowerCase().replaceAll(' ', '_');
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // History storage (unchanged)
+  // ----------------------------------------------------------------------
   Future<void> _saveDetectionToHistory(String diseaseName, double confidence, String imagePath) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -270,6 +410,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     setState(() {});
   }
 
+  // ----------------------------------------------------------------------
+  // Reset & Chatbot (unchanged)
+  // ----------------------------------------------------------------------
   void _resetDetection() {
     setState(() {
       _currentStep = 0;
@@ -310,7 +453,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   // ----------------------------------------------------------------------
-  // Multilingual disease name mapping (removes underscores)
+  // Multilingual disease name mapping (unchanged)
   // ----------------------------------------------------------------------
   String _getLocalizedDiseaseName(String diseaseCode, Language lang) {
     switch (diseaseCode.toLowerCase()) {
@@ -340,7 +483,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   // ----------------------------------------------------------------------
-  // Special info for non-corn – always use current language
+  // Special info for non-corn (unchanged)
   // ----------------------------------------------------------------------
   Map<String, dynamic> _getNonCornInfo() {
     final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
@@ -366,7 +509,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   // ----------------------------------------------------------------------
-  // Detailed multilingual disease information (the full version; unchanged except non-corn removed)
+  // Detailed multilingual disease information (unchanged – full version)
   // ----------------------------------------------------------------------
   Map<String, dynamic> _getDetailedDiseaseInfo(String disease) {
     final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
@@ -492,7 +635,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     };
   }
 
-  // ===================== UI BUILD METHODS =====================
+  // ===================== UI BUILD METHODS (unchanged) =====================
   @override
   Widget build(BuildContext context) {
     final languageProvider = Provider.of<LanguageProvider>(context);
@@ -823,15 +966,11 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                       const SizedBox(height: 4),
                       if (!isLowConfidence && !isNonCorn)
                         Chip(
-                          label: Text('${confidence.toStringAsFixed(1)}% confidence', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          label: Text('${confidence.toStringAsFixed(1)}% ${lp.getLocalizedString('confidence')}', style: TextStyle(color: Colors.white, fontSize: 12)),
                           backgroundColor: severityColor,
                           padding: EdgeInsets.zero,
                         ),
-                      if (info.containsKey('severity'))
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(info['severity'], style: TextStyle(color: severityColor, fontWeight: FontWeight.w500)),
-                        ),
+                     
                     ],
                   ),
                 ),
@@ -967,7 +1106,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                       leading: CircleAvatar(
                         radius: 20,
                         backgroundColor: AppColors.primaryGreen.withOpacity(0.1),
-                        child: Icon(Icons.agriculture, color: AppColors.primaryGreen),
+                        child: Icon(Icons.camera, color: AppColors.primaryGreen),
                       ),
                       title: Text(
                         localizedDisease,
@@ -988,6 +1127,5 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
-  // Localization helpers
   String _getLocalizedString(String key, LanguageProvider lp) => lp.getLocalizedString(key);
 }

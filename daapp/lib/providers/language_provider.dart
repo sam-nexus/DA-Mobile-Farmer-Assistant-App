@@ -227,17 +227,17 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'የይለፍ ቃል ዳግም አስጀምር',
         'afanOromo': 'Jecha Iccitii Sirreessi',
       },
-      'enter_email_instructions': {
-        'english':
-            'Enter your email address and we will send you a link to reset your password',
-        'amharic': 'ኢሜይል አድራሻዎን ያስገቡ እና የይለፍ ቃልዎን እንደገና ለማስጀመር አገናኝ እንልክልዎታለን',
-        'afanOromo':
-            'Akaawuntii imeelii keessan galchaa jecha icciitii keessan sirreessuuf linkii ergina',
+      "enter_phone_instructions": {
+        "english":
+            "Enter your phone number and we will send you an OTP to reset your password.",
+        "amharic": "ስልክ ቁጥርዎን ያስገቡ እና የይለፍ ቃልዎን እንደገና ለማስጀመር ኦቲፒ እንልክልዎታለን።",
+        "afanOromo":
+            "Lakkoofsa bilbilaa keessan galchaa, OTP (koodaa yeroo muraasaaf ta’uu) jecha icciitii keessan haaraa gochuuf isinitti ergina.",
       },
-      'send_reset_link': {
-        'english': 'Send Reset Link',
-        'amharic': 'አገናኝ ላክ',
-        'afanOromo': 'Linkii Sirreessuu Ergi',
+      "send_reset_link": {
+        "english": "Send OTP",
+        "amharic": "ኦቲፒ ላክ",
+        "afanOromo": "OTP Ergi",
       },
 
       // Register
@@ -1927,6 +1927,16 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'የአፈር እርᥦበት ዝቅተኛ ነው',
         'afanOromo': 'Jiidhinni lafa gadi aanaa dha',
       },
+      'ai_weather_advice': {
+        'english': 'AI Weather Advice',
+        'amharic': 'አይ የአየር ምክር',
+        'afanOromo': 'Gorsa Qilleensa AI',
+      },
+      'confidence': {
+        'english': 'confidence',
+        'amharic': 'እምነት',
+        'afanOromo': 'amantaa',
+      },
       'high_temp_advice': {
         'english':
             'High temperature today. Water crops in the evening and provide shade for sensitive plants.',
@@ -1961,8 +1971,8 @@ class LanguageProvider extends ChangeNotifier {
         'afanOromo': 'Jalqabi',
       },
       'welcome_to_farmer_assistant': {
-        'english': 'Welcome to Farmer Assistant!',
-        'amharic': 'እንኳን ወደ ገበሬ ረዳት መጡ!',
+        'english': 'Welcome to DA Mobile!',
+        'amharic': 'እንኳን ወደ DA ሞባይል በደህና መጡ!',
         'afanOromo': 'Baga nagaa dhufte!',
       },
       'welcome_description': {

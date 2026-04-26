@@ -90,7 +90,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 children: [
                   Text(
                     languageProvider.getLocalizedString(
-                      'enter_email_instructions',
+                      'enter_phone_instructions',
                     ),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 16, color: Colors.grey[600]),

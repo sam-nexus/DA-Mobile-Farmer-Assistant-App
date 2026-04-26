@@ -23,7 +23,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   List<Weather> _forecast = [];
   String? _aiAdvice;
   bool _isGeneratingAdvice = false;
-  String? _farmerAdvice;
+  // Removed _farmerAdvice
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -64,20 +64,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
       } else {
         _generateAiAdvice(_currentWeather!, _forecast);
       }
-      _updateFarmerAdvice();
+      // Removed _updateFarmerAdvice()
     }
 
     _refreshWeather();
-  }
-
-  void _updateFarmerAdvice() {
-    if (_currentWeather != null) {
-      setState(() {
-        _farmerAdvice = WeatherService.getFarmerFriendlyExplanation(
-          _currentWeather!,
-        );
-      });
-    }
   }
 
   Future<void> _refreshWeather() async {
@@ -91,6 +81,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       }
     });
 
+    // Check location services and permissions
     bool locationEnabled = await Geolocator.isLocationServiceEnabled();
     LocationPermission permission = await Geolocator.checkPermission();
 
@@ -102,7 +93,19 @@ class _WeatherScreenState extends State<WeatherScreen> {
         setState(() => _isRefreshing = false);
         return;
       } else {
-        _handleRefreshError('location_services_disabled');
+        _handleRefreshError('location_services_disabled',
+            permanent: permission == LocationPermission.deniedForever);
+        return;
+      }
+    }
+
+    // If permission is denied but not forever, request it
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        _handleRefreshError('location_permission_denied',
+            permanent: permission == LocationPermission.deniedForever);
         return;
       }
     }
@@ -149,7 +152,6 @@ class _WeatherScreenState extends State<WeatherScreen> {
     if (_currentWeather == null) {
       setState(() {
         _errorMessage = messageKey;
-        // Also treat location services disabled as a permission-like error
         _locationPermissionDenied =
             permanent || messageKey == 'location_services_disabled';
         _isLoading = false;
@@ -191,7 +193,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       });
 
       _generateAiAdvice(weather, forecast);
-      _updateFarmerAdvice();
+      // Removed _updateFarmerAdvice()
     } catch (e) {
       if (isRefresh && _currentWeather != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -264,8 +266,50 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Future<void> _detectLocation() async {
-    setState(() => _isLoading = _currentWeather == null);
-    await _refreshWeather();
+    // Reset error state and show loading
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _locationPermissionDenied = false;
+    });
+
+    // Check location services
+    bool locationEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!locationEnabled) {
+      _handleRefreshError('location_services_disabled', permanent: false);
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    // Check permission
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        _handleRefreshError('location_permission_denied', permanent: false);
+        setState(() => _isLoading = false);
+        return;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      _handleRefreshError('location_permission_denied', permanent: true);
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    // Get location and fetch
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+      );
+      await _fetchWeatherData(position.latitude, position.longitude);
+    } catch (e) {
+      _handleRefreshError('location_error');
+    } finally {
+      setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _selectLocation(Map<String, dynamic> location) async {
@@ -847,7 +891,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
               ),
               SizedBox(height: screenWidth * 0.08),
               ElevatedButton(
-                onPressed: _detectLocation,
+                onPressed: _detectLocation, // Now uses full permission flow
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryGreen,
                   padding: EdgeInsets.symmetric(
@@ -928,7 +972,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final screenWidth = MediaQuery.of(context).size.width;
     final languageProvider = context.watch<LanguageProvider>();
 
-    final appBarHeight = screenHeight * 0.28; // increased to avoid overflow
+    final appBarHeight = screenHeight * 0.28;
     final temperatureFontSize = screenWidth * 0.12;
     final locationFontSize = screenWidth * 0.045;
 
@@ -1294,7 +1338,6 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final availableHeight = constraints.maxHeight;
-                        // Increased vertical margins to create more breathing room
                         final verticalMargin = availableHeight * 0.03;
                         final topPadding = verticalMargin.clamp(8.0, 18.0);
                         final bottomPadding = verticalMargin.clamp(8.0, 18.0);
@@ -1304,8 +1347,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                             vertical: topPadding,
                           ),
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment
-                                .spaceBetween, // Distribute space evenly
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               // Top row: location + date and icon
                               Row(
@@ -1632,7 +1674,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                     ),
                                     SizedBox(width: screenWidth * 0.015),
                                     Text(
-                                      'AI Farming Advice',
+                                      // Changed from 'AI Farming Advice' to 'AI Weather Advice'
+                                      languageProvider.getLocalizedString('ai_weather_advice'),
                                       style: TextStyle(
                                         fontSize: screenWidth * 0.038,
                                         fontWeight: FontWeight.w600,
@@ -1688,61 +1731,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       ),
                       languageProvider,
                     ),
-                  SizedBox(height: screenHeight * 0.02),
-                  if (_currentWeather != null && _farmerAdvice != null)
-                    Container(
-                      margin: EdgeInsets.symmetric(
-                        horizontal: screenWidth * 0.02,
-                      ),
-                      padding: EdgeInsets.all(screenWidth * 0.03),
-                      decoration: BoxDecoration(
-                        color: isDarkMode
-                            ? Colors.green.shade900.withOpacity(0.3)
-                            : Colors.green.shade50,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isDarkMode
-                              ? Colors.green.shade800
-                              : Colors.green.shade200,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.wb_sunny,
-                                color: Colors.orange,
-                                size: screenWidth * 0.045,
-                              ),
-                              SizedBox(width: screenWidth * 0.01),
-                              Text(
-                                'Farmer\'s Advice',
-                                style: TextStyle(
-                                  fontSize: screenWidth * 0.038,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDarkMode
-                                      ? Colors.white
-                                      : Colors.black87,
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: screenHeight * 0.01),
-                          Text(
-                            _farmerAdvice!,
-                            style: TextStyle(
-                              fontSize: screenWidth * 0.034,
-                              color: isDarkMode
-                                  ? Colors.white70
-                                  : Colors.grey.shade800,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  // Removed the entire Farmer's Advice section
                   SizedBox(height: screenHeight * 0.02),
                   if (_currentWeather != null)
                     _buildSection(

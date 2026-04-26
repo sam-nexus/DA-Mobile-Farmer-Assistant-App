@@ -41,18 +41,19 @@ class _MarketScreenState extends State<MarketScreen> {
     'recently_updated',
   ];
 
-  final Map<String, String> _cropImages = {
-    'Maize': 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&h=400&fit=crop&crop=center',
-    'Wheat': 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=400&fit=crop&crop=center',
-    'Teff': 'https://images.unsplash.com/photo-1593115057322-e94b77572f20?w=400&h=400&fit=crop&crop=center',
-    'Barley': 'https://images.unsplash.com/photo-1597689010063-86acbcf3b5c9?w=400&h=400&fit=crop&crop=center',
-    'Coffee': 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center',
-    'Sorghum': 'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&h=400&fit=crop&crop=center',
-    'Chickpea': 'https://images.unsplash.com/photo-1582721475776-8d5fc2c7553d?w=400&h=400&fit=crop&crop=center',
-    'Lentil': 'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&h=400&fit=crop&crop=center',
-    'Sesame': 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&h=400&fit=crop&crop=center',
-    'Millet': 'https://images.unsplash.com/photo-1560807707-8cc77767d783?w=400&h=400&fit=crop&crop=center',
-    'Rice': 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=400&fit=crop&crop=center',
+  // Replace network images with emojis
+  final Map<String, String> _cropEmojis = {
+    'Maize': '🌽',
+    'Wheat': '🌾',
+    'Teff': '🌾',
+    'Barley': '🌾',
+    'Coffee': '☕',
+    'Sorghum': '🌾',
+    'Chickpea': '🫘',
+    'Lentil': '🫘',
+    'Sesame': '🌿',
+    'Millet': '🌾',
+    'Rice': '🍚',
   };
 
   final Map<String, Color> _cropColors = {
@@ -131,8 +132,7 @@ class _MarketScreenState extends State<MarketScreen> {
   // UI Helpers
   // ----------------------------------------------------------------------
   Widget _buildCropImage(String cropName, {double size = 40}) {
-    final imageUrl = _cropImages[cropName] ??
-        'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=400&h=400&fit=crop';
+    final emoji = _cropEmojis[cropName] ?? '🌾';
     final cropColor = _cropColors[cropName] ?? AppColors.primaryGreen;
 
     return Container(
@@ -140,7 +140,14 @@ class _MarketScreenState extends State<MarketScreen> {
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.5),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            cropColor.withOpacity(0.8),
+            cropColor.withOpacity(0.6),
+          ],
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.15),
@@ -150,53 +157,10 @@ class _MarketScreenState extends State<MarketScreen> {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Image.network(
-          imageUrl,
-          fit: BoxFit.cover,
-          width: size,
-          height: size,
-          loadingBuilder: (context, child, loadingProgress) {
-            if (loadingProgress == null) return child;
-            return Container(
-              decoration: BoxDecoration(
-                color: cropColor.withOpacity(0.3),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Center(
-                child: CircularProgressIndicator(
-                  color: cropColor,
-                  strokeWidth: 2,
-                ),
-              ),
-            );
-          },
-          errorBuilder: (context, error, stackTrace) {
-            return Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    cropColor.withOpacity(0.8),
-                    cropColor.withOpacity(0.6),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Center(
-                child: Text(
-                  cropName.substring(0, 1),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: size * 0.3,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            );
-          },
+      child: Center(
+        child: Text(
+          emoji,
+          style: TextStyle(fontSize: size * 0.6),
         ),
       ),
     );
