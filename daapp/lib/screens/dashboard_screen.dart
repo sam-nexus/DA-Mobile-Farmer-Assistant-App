@@ -325,7 +325,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     // Error occurred – check the error message to show user-friendly hints
-  if (weatherProvider.error != null) {
+    if (weatherProvider.error != null) {
       String errorKey = weatherProvider.error!;
       String userMessage;
       IconData icon;
@@ -788,7 +788,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // --- Weather Overview (static, no animations) ---
+  String _formatDay(DateTime date, LanguageProvider languageProvider) {
+    try {
+      final localeString = _getValidLocaleString(
+        languageProvider.currentLanguage,
+      );
+      return DateFormat('EEE', localeString).format(date);
+    } catch (e) {
+      return DateFormat('EEE', 'en_US').format(date);
+    }
+  }
+
   Widget _buildWeatherOverview(
     BuildContext context,
     List<Weather> weatherData,
@@ -854,20 +864,146 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       weather.condition,
                       languageProvider.currentLanguage,
                     );
-                    return _WeatherCard(
-                      weather: weather,
-                      isToday: index == 0,
-                      isDarkMode: isDarkMode,
-                      baseFontSize: baseFontSize,
-                      width: width,
-                      localizedCondition: localizedCondition,
-                      languageProvider: languageProvider,
-                      date: date,
+                    // Use the new forecast card (same style as WeatherScreen)
+                    return _buildForecastCard(
+                      context,
+                      date,
+                      _getWeatherIcon(weather.condition),
+                      localizedCondition,
+                      weather.temperature,
+                      weather.temperature,
+                      index == 0,
+                      isDarkMode,
+                      languageProvider,
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildForecastCard(
+    BuildContext context,
+    DateTime date,
+    String condition,
+    String conditionTextKey,
+    double highTemp,
+    double lowTemp,
+    bool isToday,
+    bool isDarkMode,
+    LanguageProvider languageProvider,
+  ) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+    // Keep the original dashboard card width (100) – adjust as needed
+    final cardWidth = 100.0;
+    final cardHeight = 150.0;
+
+    Color getCardColor() {
+      final cond = condition.toLowerCase();
+      if (cond.contains('sun') || cond.contains('clear')) {
+        return isDarkMode
+            ? Colors.orange.shade800.withOpacity(0.5)
+            : const Color(0xFFFFF3E0);
+      } else if (cond.contains('rain')) {
+        return isDarkMode
+            ? Colors.blue.shade800.withOpacity(0.5)
+            : const Color(0xFFE3F2FD);
+      } else if (cond.contains('cloud')) {
+        return isDarkMode
+            ? Colors.grey.shade800.withOpacity(0.5)
+            : const Color(0xFFF5F5F5);
+      } else {
+        return isDarkMode
+            ? Colors.grey.shade900.withOpacity(0.5)
+            : Colors.white;
+      }
+    }
+
+    return Container(
+      width: cardWidth,
+      height: cardHeight,
+      margin: EdgeInsets.only(right: screenWidth * 0.015),
+      padding: EdgeInsets.all(screenWidth * 0.02),
+      decoration: BoxDecoration(
+        color: getCardColor(),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200,
+          width: 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            isToday
+                ? languageProvider.getLocalizedString('today')
+                : _formatDay(date, languageProvider),
+            style: TextStyle(
+              fontSize: screenWidth * 0.032,
+              fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
+              color: isToday
+                  ? AppColors.primaryGreen
+                  : (isDarkMode ? Colors.grey.shade400 : Colors.grey.shade700),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(condition, style: TextStyle(fontSize: screenWidth * 0.055)),
+          Text(
+            conditionTextKey,
+            style: TextStyle(
+              fontSize: screenWidth * 0.022,
+              color: isDarkMode ? Colors.grey.shade500 : Colors.grey.shade600,
+              fontWeight: FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${highTemp.round()}°',
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.034,
+                    fontWeight: FontWeight.w700,
+                    color: isDarkMode ? Colors.white : Colors.black,
+                  ),
+                ),
+                TextSpan(
+                  text: ' / ',
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.024,
+                    color: Colors.grey.shade400,
+                  ),
+                ),
+                TextSpan(
+                  text: '${lowTemp.round()}°',
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.026,
+                    color: isDarkMode
+                        ? Colors.grey.shade500
+                        : Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 

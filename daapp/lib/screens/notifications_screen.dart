@@ -259,8 +259,10 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: Theme.of(context).primaryColor,
+          icon: Icon(
+            Icons.arrow_back,
+            color: isDarkMode ? Colors.white : Colors.black87,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -268,12 +270,12 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           style: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 20,
-            color: theme.textTheme.titleLarge?.color,
+            color: isDarkMode ? Colors.white : Colors.black87,
           ),
         ),
         centerTitle: false,
         elevation: 0,
-        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+        backgroundColor: isDarkMode ? Colors.black : Colors.white,
         actions: [
           if (_notifications.isNotEmpty) ...[
             if (_unreadCount > 0)
@@ -290,7 +292,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             IconButton(
               icon: Icon(
                 _showUnreadOnly ? Icons.filter_alt_off : Icons.filter_alt,
-                color: theme.iconTheme.color,
+                color: isDarkMode ? Colors.white : Colors.black87,
               ),
               onPressed: _toggleUnreadFilter,
               tooltip: _showUnreadOnly
@@ -298,8 +300,10 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                   : languageProvider.getLocalizedString('show_unread_only'),
             ),
             IconButton(
-              icon: const Icon(Icons.done_all),
-              color: theme.iconTheme.color,
+              icon: Icon(
+                Icons.done_all,
+                color: isDarkMode ? Colors.white : Colors.black87,
+              ),
               onPressed: _unreadCount > 0 ? _markAllAsRead : null,
               tooltip: languageProvider.getLocalizedString('mark_all_as_read'),
             ),

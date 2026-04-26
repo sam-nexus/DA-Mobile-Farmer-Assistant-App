@@ -21,7 +21,7 @@ class DiseaseDetectionScreen extends StatefulWidget {
 class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   int _currentStep = 0;
   bool _isAnalyzing = false;
-  Map<String, dynamic>? _detectionResult; // stores only core data, no localized info
+  Map<String, dynamic>? _detectionResult;
   XFile? _selectedImage;
   final ImagePicker _picker = ImagePicker();
 
@@ -181,22 +181,41 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       debugPrint('Class: ${prediction['class']}');
       debugPrint('Confidence: ${prediction['confidence'].toStringAsFixed(2)}%');
 
-      final double confidence = prediction['confidence'];
-      final String diseaseClass = prediction['class'];
-      final bool isLowConfidence = confidence < _confidenceThreshold;
-      final bool isNonCorn = diseaseClass.toLowerCase() == 'non_corn';
+      double originalConfidence = prediction['confidence'];
+      String originalClass = prediction['class'];
+      bool isLowConfidence = originalConfidence < _confidenceThreshold;
+
+      // Determine what to show and store
+      String displayClass;
+      double displayConfidence;
+      bool isNonCornFlag;
+      bool showFullInfo;
+
+      if (isLowConfidence) {
+        displayClass = 'Non_Corn';
+        displayConfidence = _confidenceThreshold; // 85%
+        isNonCornFlag = true;
+        showFullInfo = false;
+      } else {
+        displayClass = originalClass;
+        displayConfidence = originalConfidence;
+        isNonCornFlag = displayClass.toLowerCase() == 'non_corn';
+        showFullInfo = !isNonCornFlag;
+      }
 
       setState(() {
         _isAnalyzing = false;
         _currentStep = 2;
         _detectionResult = {
-          'name': diseaseClass,
-          'confidence': confidence,
+          'name': displayClass,
+          'confidence': displayConfidence,
           'isLowConfidence': isLowConfidence,
-          'isNonCorn': isNonCorn,
+          'isNonCorn': isNonCornFlag,
+          'showFullInfo': showFullInfo,
         };
       });
-      await _saveDetectionToHistory(diseaseClass, confidence, _selectedImage!.path);
+      // Save to history using the display values (overridden for low confidence)
+      await _saveDetectionToHistory(displayClass, displayConfidence, _selectedImage!.path);
     } catch (e) {
       debugPrint('Prediction error: $e');
       setState(() {
@@ -269,15 +288,13 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     final lang = languageProvider.currentLanguage;
 
     String description;
-    if (isLowConfidence) {
-      description = _getLowConfidenceInfo()['description'];
-    } else if (isNonCorn) {
+    if (isLowConfidence || isNonCorn) {
       description = _getNonCornInfo()['description'];
     } else {
       description = _getDetailedDiseaseInfo(diseaseCode)['description'];
     }
     final localizedName = _getLocalizedDiseaseName(diseaseCode, lang);
-    String query = isLowConfidence || isNonCorn
+    String query = (isLowConfidence || isNonCorn)
         ? description
         : 'Tell me more about $localizedName in corn farming. $description';
     Navigator.push(
@@ -323,31 +340,8 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   // ----------------------------------------------------------------------
-  // Special info for low confidence and non-corn – always use current language
+  // Special info for non-corn – always use current language
   // ----------------------------------------------------------------------
-  Map<String, dynamic> _getLowConfidenceInfo() {
-    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
-    final lang = languageProvider.currentLanguage;
-    final isAmharic = lang == Language.amharic;
-    final isOromo = lang == Language.afanOromo;
-
-    String tr(Map<String, String> texts) {
-      if (isAmharic) return texts['am']!;
-      if (isOromo) return texts['om']!;
-      return texts['en']!;
-    }
-
-    return {
-      'description': tr({
-        'en': 'The confidence of this prediction is below 85%. Please upload a clear, well-lit close‑up photo of a corn leaf (showing the entire leaf or a suspicious area). Make sure the image is not blurry and avoid shadows.',
-        'am': 'የዚህ ትንበያ ትክክለኛነት ከ85% በታች ነው። እባክዎ ግልጽ፣ በደንብ ብርሃን ያለው የበቆሎ ቅጠል ፎቶ ያንሱ (ሙሉ ቅጠል ወይም የተጠረጠረ ቦታ)። ምስሉ ደብዛዛ እንዳይሆን እና ጥላን ያስወግዱ።',
-        'om': 'Amantaa ragaan kun %85 gadii. Mee fakkii ifaa, ifa gaarii qabu, baala boqolloo (baala guutuu ykn bakka shakkisiisaa) dhihoo irraa kaasaa. Fakkii ifa hin qabne ykn gaaddisa irraa fagaadhaa.',
-      }),
-      'severity': 'Low Confidence',
-      'color': Colors.orange,
-    };
-  }
-
   Map<String, dynamic> _getNonCornInfo() {
     final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
     final lang = languageProvider.currentLanguage;
@@ -372,7 +366,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
   }
 
   // ----------------------------------------------------------------------
-  // Detailed multilingual disease information – always uses current language
+  // Detailed multilingual disease information (the full version; unchanged except non-corn removed)
   // ----------------------------------------------------------------------
   Map<String, dynamic> _getDetailedDiseaseInfo(String disease) {
     final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
@@ -476,7 +470,7 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       };
     }
 
-    // Fallback for any other (should not reach here for standard classes)
+    // Fallback for any other
     return {
       'description': tr({
         'en': 'Unknown disease. Please consult a local agricultural expert for proper diagnosis and treatment recommendations.',
@@ -551,17 +545,53 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                   ),
                 ),
               ),
-              // Step indicator
+              // Step indicator with labels below
               if (_currentStep == 0 || _currentStep == 1)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: mediumSpacing, vertical: mediumSpacing),
                   child: Row(
                     children: [
-                      _stepCircle(1, _currentStep >= 0, languageProvider),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _stepCircle(1, _currentStep >= 0, languageProvider),
+                            const SizedBox(height: 4),
+                            Text(
+                              languageProvider.getLocalizedString('step_take_picture'),
+                              style: TextStyle(fontSize: 11, color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
                       Expanded(child: Container(height: 2, color: _currentStep >= 1 ? AppColors.primaryGreen : Colors.grey.shade300)),
-                      _stepCircle(2, _currentStep >= 1, languageProvider),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _stepCircle(2, _currentStep >= 1, languageProvider),
+                            const SizedBox(height: 4),
+                            Text(
+                              languageProvider.getLocalizedString('step_analyze'),
+                              style: TextStyle(fontSize: 11, color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
                       Expanded(child: Container(height: 2, color: _currentStep >= 2 ? AppColors.primaryGreen : Colors.grey.shade300)),
-                      _stepCircle(3, _currentStep >= 2, languageProvider),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _stepCircle(3, _currentStep >= 2, languageProvider),
+                            const SizedBox(height: 4),
+                            Text(
+                              languageProvider.getLocalizedString('step_result'),
+                              style: TextStyle(fontSize: 11, color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -584,8 +614,8 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
 
   Widget _stepCircle(int step, bool active, LanguageProvider lp) {
     return Container(
-      width: 40,
-      height: 40,
+      width: 36,
+      height: 36,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: active ? AppColors.primaryGreen : Colors.grey.shade300,
@@ -594,7 +624,10 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       child: Center(
         child: Text(
           step.toString(),
-          style: TextStyle(color: active ? Colors.white : Colors.grey.shade600, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: active ? Colors.white : Colors.grey.shade600,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -624,7 +657,14 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                 const SizedBox(height: 16),
                 Text(_getLocalizedString('how_to_capture', lp), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
-                Text(_getLocalizedString('clear_close_up', lp), style: TextStyle(color: Colors.grey.shade600), textAlign: TextAlign.center),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildBulletPoint(_getLocalizedString('tip_1', lp), isDarkMode, lp),
+                    _buildBulletPoint(_getLocalizedString('tip_2', lp), isDarkMode, lp),
+                    _buildBulletPoint(_getLocalizedString('tip_3', lp), isDarkMode, lp),
+                  ],
+                ),
               ],
             ),
           ),
@@ -682,6 +722,24 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     );
   }
 
+  Widget _buildBulletPoint(String text, bool isDarkMode, LanguageProvider lp) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('• ', style: TextStyle(fontSize: 14, color: AppColors.primaryGreen)),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 14, color: isDarkMode ? Colors.white70 : Colors.grey.shade700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAnalyzingStep(
     BuildContext context,
     double width,
@@ -692,8 +750,14 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(height: height * 0.1),
-          const CircularProgressIndicator(strokeWidth: 5),
+          SizedBox(
+            width: 60,
+            height: 60,
+            child: CircularProgressIndicator(
+              strokeWidth: 5,
+              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primaryGreen),
+            ),
+          ),
           const SizedBox(height: 30),
           Text(_getLocalizedString('analyzing_image', lp), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
           const SizedBox(height: 10),
@@ -716,20 +780,18 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
     final confidence = result['confidence'];
     final bool isLowConfidence = result['isLowConfidence'];
     final bool isNonCorn = result['isNonCorn'];
+    final bool showFullInfo = result['showFullInfo'] ?? false;
     final imageFile = _selectedImage;
 
     Map<String, dynamic> info;
-    if (isLowConfidence) {
-      info = _getLowConfidenceInfo();
-    } else if (isNonCorn) {
+    if (isLowConfidence || isNonCorn) {
       info = _getNonCornInfo();
     } else {
       info = _getDetailedDiseaseInfo(diseaseCode);
     }
 
-    final severityColor = info['color'] as Color;
+    final severityColor = info.containsKey('color') ? info['color'] as Color : Colors.grey;
     final localizedDiseaseName = _getLocalizedDiseaseName(diseaseCode, userLang);
-    final bool showFullInfo = !isLowConfidence && !isNonCorn;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(16),
@@ -759,13 +821,17 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
                     children: [
                       Text(localizedDiseaseName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
-                      Chip(
-                        label: Text('${confidence.toStringAsFixed(1)}% confidence', style: TextStyle(color: Colors.white, fontSize: 12)),
-                        backgroundColor: severityColor,
-                        padding: EdgeInsets.zero,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(info['severity'], style: TextStyle(color: severityColor, fontWeight: FontWeight.w500)),
+                      if (!isLowConfidence && !isNonCorn)
+                        Chip(
+                          label: Text('${confidence.toStringAsFixed(1)}% confidence', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          backgroundColor: severityColor,
+                          padding: EdgeInsets.zero,
+                        ),
+                      if (info.containsKey('severity'))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(info['severity'], style: TextStyle(color: severityColor, fontWeight: FontWeight.w500)),
+                        ),
                     ],
                   ),
                 ),
@@ -773,10 +839,9 @@ class _DiseaseDetectionScreenState extends State<DiseaseDetectionScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          // Always show description
           _infoCard(Icons.description_outlined, _getLocalizedString('description', lp), info['description'], isDarkMode),
           // Only show prevention and treatment if full info is allowed
-          if (showFullInfo) ...[
+          if (showFullInfo && !isLowConfidence && !isNonCorn && info.containsKey('prevention') && info.containsKey('treatment')) ...[
             const SizedBox(height: 16),
             _infoCard(Icons.health_and_safety_outlined, _getLocalizedString('prevention_tips', lp), info['prevention'], isDarkMode),
             const SizedBox(height: 16),

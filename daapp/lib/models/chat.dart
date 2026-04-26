@@ -24,6 +24,26 @@ class ChatMessage {
     if (difference.inHours < 24) return '${difference.inHours}h ago';
     return '${difference.inDays}d ago';
   }
+
+  // Convert to JSON for storage
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'text': text,
+        'isUser': isUser,
+        'timestamp': timestamp.toIso8601String(),
+        'imageUrl': imageUrl,
+      };
+
+  // Create from JSON
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    return ChatMessage(
+      id: json['id'],
+      text: json['text'],
+      isUser: json['isUser'],
+      timestamp: DateTime.parse(json['timestamp']),
+      imageUrl: json['imageUrl'],
+    );
+  }
 }
 
 class ChatQuestion {

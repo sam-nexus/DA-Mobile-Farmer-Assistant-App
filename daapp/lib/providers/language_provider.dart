@@ -737,6 +737,40 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ጋሌሪ',
         'afanOromo': 'Galarii',
       },
+      'verified_agricultural_expert': {
+        'english': 'Verified Agricultural Expert',
+        'amharic': 'የተረጋገጠ የግብርና ባለሙያ',
+        'afanOromo': 'Ogeessa Qonnaa Mirkanaa’e',
+      },
+      'verified_expert': {
+        'english': 'Verified Agricultural Expert',
+        'amharic': 'የተረጋገጠ የግብርና ባለሙያ',
+        'afanOromo': 'Ogeessa Qonnaa Mirkanaa’e',
+      },
+      'offline_mode_cached_posts': {
+        'english': 'Offline mode - showing cached posts',
+        'amharic': 'ከመስመር ውጭ ሁነታ - የተቀመጡ ልጥፎችን በማሳየት ላይ',
+        'afanOromo': 'Haala offline - barruufii kuusaa agarsiisaa',
+      },
+      'using_cached_posts': {
+        'english':
+            'Using cached posts. Connect to internet for latest updates.',
+        'amharic': 'የተቀመጡ ልጥፎችን በመጠቀም ላይ። ለአዳዲስ ዝመናዎች ከኢንተርኔት ጋር ይገናኙ።',
+        'afanOromo':
+            'Barruufii kuusaa fayyadamuu. Odeeffannoo haaraa argachuuf intarneetii hidhaa.',
+      },
+      'failed_to_load_posts': {
+        'english':
+            'Unable to load posts. Please check your internet connection.',
+        'amharic': 'ልጥፎችን መጫን አልተቻለም። እባክዎ የበይነመረብ ግንኙነትዎን ያረጋግጡ።',
+        'afanOromo':
+            'Barruufii fe’uun hin danda’amne. Mee qunnamtii interneetii keessan mirkaneeffadhaa.',
+      },
+      'cleared_all': {
+        'english': 'Clear all',
+        'amharic': 'ሁሉንም አጽዳ',
+        'afanOromo': 'Hunda Balleessi',
+      },
       'camera': {
         'english': 'Camera',
         'amharic': 'ካሜራ',
@@ -842,10 +876,20 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'አስቀምጥ',
         'afanOromo': 'Qabachiisi',
       },
+      'admin': {
+        'english': 'Admin',
+        'amharic': 'አስተዳዳሪ',
+        'afanOromo': 'To\'ataaa',
+      },
       'expert_help': {
         'english': 'Expert Help',
         'amharic': 'የባለሙያ እርዳታ',
         'afanOromo': 'Gargaarsa Ogessa',
+      },
+      'expert': {
+        'english': 'Expert',
+        'amharic': 'ባለሙያ',
+        'afanOromo': 'Ogeessa',
       },
       'detection_history': {
         'english': 'Detection History',
@@ -872,12 +916,78 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ከ{weeks} ሳምንት በፊት',
         'afanOromo': 'Torban {weeks} dura',
       },
-
+      // --- Privacy & Terms Screen ---
+      "privacy_and_terms": {
+        "english": "Privacy & Terms",
+        "amharic": "ግላዊነት እና ውሎች",
+        "afanOromo": "Iccitii fi Seerota",
+      },
+      "privacy_policy": {
+        "english": "Privacy Policy",
+        "amharic": "የግላዊነት ፖሊሲ",
+        "afanOromo": "Seera Iccitii",
+      },
+      "terms_of_service": {
+        "english": "Terms of Service",
+        "amharic": "የአገልግሎት ውሎች",
+        "afanOromo": "Seerota Tajaajilaa",
+      },
+      "step_take_picture": {
+        "english": "Take Picture",
+        "amharic": "ፎቶ ያንሱ",
+        "afanOromo": "Fakkii Kaasaa",
+      },
+      "step_analyze": {
+        "english": "Analyze",
+        "amharic": "ትንተና",
+        "afanOromo": "Xiinxali",
+      },
+      "step_result": {
+        "english": "Result",
+        "amharic": "ውጤት",
+        "afanOromo": "Bu’aa",
+      },
+      "tip_1": {
+        "english": "Use good lighting",
+        "amharic": "ጥሩ ብርሃን ይጠቀሙ",
+        "afanOromo": "Ifa gaarii fayyadamaa",
+      },
+      "tip_2": {
+        "english": "Hold the camera steady",
+        "amharic": "ካሜራውን አረጋግጠው ይያዙ",
+        "afanOromo": "Kaameeraa tasgabbaa’aa qabadhaa",
+      },
+      "tip_3": {
+        "english": "Fill the frame with the leaf",
+        "amharic": "ቅጠሉን ሙሉ በሙሉ በማያ ገጹ ላይ ያስገቡ",
+        "afanOromo": "Baala guutuu firame keessatti guutaa",
+      },
+      "privacy_content": {
+        "english":
+            "Last updated: April 2026\n\n1. Information We Collect\n- Personal information (name, phone number, email, region, language)\n- Device camera (for disease detection)\n- Location (for weather forecasts)\n- Community posts (text and images you share)\n- Chatbot interactions (stored locally on your device)\n\n2. How We Use Your Information\n- To provide disease detection, weather forecasts, market prices, and AI farming advice.\n- To enable community features (posts, comments, likes).\n- To improve our services and personalise your experience.\n\n3. Data Storage\n- Your data is stored on our secure servers and on your device (cached posts, chat history).\n- We do not sell your personal data to third parties.\n\n4. Third‑Party Services\nWe use:\n- Google Gemini API for AI farming advice.\n- Firebase Cloud Messaging for notifications.\n- Render.com for hosting.\n- ML Kit for on‑device disease detection.\n\n5. Your Rights\nYou can request deletion of your account and associated data at any time by contacting us.\n\n6. Children’s Privacy\nOur app is not intended for children under 13. We do not knowingly collect data from children.\n\n7. Changes to This Policy\nWe may update this policy occasionally. Continued use of the app means you accept the changes.\n\nIf you have questions, contact us at support@farmerassistant.com.",
+        "amharic":
+            "መጨረሻ የዘመነው: ኤፕሪል 2026\n\n1. የምንሰበስበው መረጃ\n- የግል መረጃ (ሙሉ ስም፣ ስልክ ቁጥር፣ ኢሜይል፣ ክልል፣ ቋንቋ)\n- የመሳሪያ ካሜራ (ለበሽታ መለየት)\n- አካባቢ (ለአየር ሁኔታ ትንበያ)\n- የማህበረሰብ ልጥፎች (ጽሁፍ እና ምስሎች)\n- የቻትቦት ውይይቶች (በመሳሪያዎ ላይ ብቻ ይቀመጣሉ)\n\n2. መረጃዎን እንዴት እንጠቀማለን\n- ለበሽታ መለየት፣ ለአየር ሁኔታ ትንበያ፣ ለገበያ ዋጋዎች እና ለአርሶ አደር ምክር መስጠት።\n- የማህበረሰብ ባህሪያትን (ልጥፎች፣ አስተያየቶች፣ ላይኮች) ለማስገኘት።\n- አገልግሎቶቻችንን ለማሻሻል እና ተሞክሮዎን ግላዊ ለማድረግ።\n\n3. የውሂብ ማከማቻ\n- ውሂብዎ በአስተማማኝ አገልጋዮቻችን እና በመሳሪያዎ ላይ (የተቀመጡ ልጥፎች፣ የውይይት ታሪክ) ይቀመጣል።\n- የግል መረጃዎን ለሶስተኛ ወገኖች አንሸጥም።\n\n4. የሶስተኛ ወገን አገልግሎቶች\nእንጠቀማለን:\n- ጉግል ጀሚኒ ኤፒአይ (ለኤአይ የእርሻ ምክር)\n- ፋየርቤዝ ክላውድ መልዕክት ማስተላለፊያ (ለማሳወቂያዎች)\n- ሬንደር.ኮም (ለሆስቲንግ)\n- ኤምኤል ኪት (ለበሽታ መለየት በመሳሪያ ላይ)\n\n5. መብቶችዎ\nበማንኛውም ጊዜ እኛን በማነጋገር አካውንትዎን እንዲሁም ተያያዥ ውሂብ እንዲሰረዝ መጠየቅ ይችላሉ።\n\n6. የህጻናት ግላዊነት\nመተግበሪያችን ከ13 አመት በታች ለሆኑ ህጻናት የታሰበ አይደለም። ሆን ብለን ከህጻናት መረጃ አንሰበስብም።\n\n7. የዚህ ፖሊሲ ለውጦች\nይህን ፖሊሲ አልፎ አልፎ ማዘመን እንችላለን። መተግበሪያውን መጠቀምዎን መቀጠል ለውጦቹን መቀበል ያሳያል።\n\nጥያቄ ካለዎት፣ በ support@farmerassistant.com ያግኙን።",
+        "afanOromo":
+            "Yeroo dhufaa: Muddee 2026\n\n1. Odeeffannoo Walitti Qabnu\n- Odeeffannoo dhuunfaa (maqaa guutuu, lakkoofsa bilbilaa, imeelii, naannoo, afaan)\n- Kaameeraa meeshaa (dhukkuboota adda baasuuf)\n- Bakka (qilleensa ragaaf)\n- Barruulee hawaasa (barruu fi suurawwan isin qooddan)\n- Waliin (chat) walitti hidhata botii (meeshaa keessan qofa irratti kuusama)\n\n2. Akka Odeeffannoo Keessan Fayyadamnu\n- Dhukkuboota adda baasuuf, qilleensa ragaaf, gatii gabaa, fi gorsa qonnaa AI gochuuf.\n- Tajaajiloota hawaasa (barruulee, yaadee, jaallatummaa) dandeessisuuf.\n- Tajaajila keenya fooyyessuuf fi taayitaa keessan dhuunfaa gochuuf.\n\n3. Kuusa Odeeffannoo\n- Odeeffannoon keessan sirveroota of eeggannoo qabnu irratti fi meeshaa keessan irratti (barruulee kuusaa, seenaa waliin) kuusama.\n- Odeeffannoo dhuunfaa keessan dhaabbata sadaffaatti hin gurgurnu.\n\n4. Tajaajiloota Dhaabbata Sadaffaa\nNu fayyadamna:\n- API Google Gemini (gorsa qonnaa AI)\n- Ergaa Firebase Cloud (beekkachiisaaf)\n- Render.com (hosting)\n- ML Kit (dhukkuba adda baasuf meeshaa irratti)\n\n5. Mirga Keessan\nYeroo barbaaddan akkaawuntii keessanii fi odeeffannoo waliin wal qabatu haqamutti nu bilbiluun gaafachuu dandeesu.\n\n6. Iccitii Da’imman\nApp keenya waggaa 13 gadii da’immaniif hin taane. Da’imman irraa odeeffannoo beekumsaan walitti hin qabnu.\n\n7. Seera Kana Jijjiiruu\nDursi seera kana yeroo yeroo fooyyessuu dandeenya. App fayyadamuu itti fufuun jijjiirrama sana fudhachuu keessan agarsiisa.\n\nGaaffii yoo qabaattan, support@farmerassistant.com tiin nu quunnamaa.",
+      },
+      "terms_content": {
+        "english":
+            "Last updated: April 2026\n\n1. Acceptance of Terms\nBy using Farmer Assistant, you agree to be bound by these Terms of Service.\n\n2. User Accounts\n- You must provide accurate information when registering.\n- You are responsible for maintaining the confidentiality of your account.\n- You must be at least 13 years old to use the app.\n\n3. User Conduct\nYou agree not to:\n- Post illegal, harmful, or offensive content.\n- Upload images that contain nudity, violence, or copyright material.\n- Use the chatbot to generate harmful or misleading information.\n- Attempt to hack or disrupt the service.\n\n4. Content Ownership\n- You retain ownership of the content you post (text, images).\n- By posting, you grant us a license to display and share it within the app.\n- The app's AI responses are generated by Google Gemini and are for informational purposes only.\n\n5. Service Availability\nWe strive to keep the app available 24/7, but we may temporarily suspend access for maintenance or updates.\n\n6. Disclaimer of Warranties\nThe app is provided 'as is'. We do not guarantee that disease detection, weather forecasts, market prices, or AI advice will be 100% accurate.\n\n7. Limitation of Liability\nTo the maximum extent permitted by law, we are not liable for any crop loss, financial damage, or decisions made based on app content.\n\n8. Termination\nWe may suspend or terminate your account if you violate these terms.\n\n9. Governing Law\nThese terms are governed by the laws of Ethiopia.\n\n10. Contact Us\nFor any questions, email support@farmerassistant.com.",
+        "amharic":
+            "መጨረሻ የዘመነው: ኤፕሪል 2026\n\n1. ውሎችን መቀበል\nFarmer Assistantን በመጠቀም እነዚህን የአገልግሎት ውሎች እንደተቀበሉ ይቆጠራል።\n\n2. የተጠቃሚ መለያዎች\n- ሲመዘገቡ ትክክለኛ መረጃ ማቅረብ ይጠበቅብዎታል።\n- የመለያዎን ሚስጥራዊነት የመጠበቅ ሃላፊነት አለብዎት።\n- መተግበሪያውን ለመጠቀም ቢያንስ 13 ዓመት ሙላት አለብዎት።\n\n3. የተጠቃሚ ባህሪ\nየሚከተሉትን ላለማድረግ ተስማምተዋል፦\n- ህጋዊ ያልሆነ፣ ጎጂ ወይም አሳሳፊ ይዘት መለጠፍ።\n- እርቃን፣ ጥቃት ወይም የቅጂ መብት ያለባቸው ምስሎችን መስቀል።\n- ቻትቦቱን በመጠቀም ጎጂ ወይም አሳሳች መረጃ ማመንጨት።\n- አገልግሎቱን ለመጥለፍ ወይም ለማወክ መሞከር።\n\n4. የይዘት ባለቤትነት\n- የለጠፉትን ይዘት (ጽሁፍ፣ ምስሎች) የባለቤትነት መብት ይይዛሉ።\n- በመለጠፍ ይዘቱን በመተግበሪያው ውስጥ ለማሳየት እና ለማጋራት ፈቃድ ሰጥተዋል።\n- የመተግበሪያው ኤአይ ምላሾች በጉግል ጀሚኒ ይመነጫሉ እና ለመረጃ ብቻ ናቸው።\n\n5. የአገልግሎት ተገኝነት\nመተግበሪያውን በቀን 24 ሰአት ለማቅረብ እንጥራለን፣ ነገር ግን ለጥገና ወይም ዝመና ቅድሚያ ሳናሳውቅ መዳረሻን ማገድ እንችላለን።\n\n6. የዋስትና ተቀባይነት ማጣት\nመተግበሪያው “እንዳለ” ቀርቧል። የበሽታ መለየት፣ የአየር ሁኔታ ትንበያ፣ የገበያ ዋጋዎች ወይም የኤአይ ምክር 100% ትክክል መሆኑን አንረጋገጥም።\n\n7. የኃላፊነት ውስንነት\nበህግ በሚፈቀደው ከፍተኛ ደረጃ፣ በመተግበሪያው ይዘት ላይ ተመስርቶ ለሚደረግ የሰብል ኪሳራ፣ የገንዘብ ጉዳት ወይም ውሳኔ ተጠያቂ አይደለንም።\n\n8. ማቋረጥ\nእነዚህን ውሎች ከጣሱ መለያዎን ልናገድ ወይም ልናቋርጥ እንችላለን።\n\n9. የሚመራ ህግ\nእነዚህ ውሎች በኢትዮጵያ ህግ ይመራሉ።\n\n10. እኛን ያግኙ\nለማንኛውም ጥያቄ፣ support@farmerassistant.com ይላኩልን።",
+        "afanOromo":
+            "Yeroo dhufaa: Muddee 2026\n\n1. Seerota fudhachuu\nFarmer Assistant Fayyadamuun keessan seerota tajaajilaa kanatti fudhachuu keessan agarsiisa.\n\n2. Akkaawuntii Fayyadamaa\n- Yeroo galmaan galtan odeeffannoo sirrii kennuu qabdu.\n- Iccitii akkaawuntii keessaniif of eeggannoo gochuun dirqama keessani.\n- Appicha fayyadamuu keessaniif waggaa 13 guutuu qabdu.\n\n3. Amala Fayyadamaa\nWaan armaan gadii hin goonu fudhataniiru:\n- Barruu seeraan alaa, miidhaa qabu ykn foolii baasu dhaabu.\n- Suurawwan qaalaa, jibbaa ykn mirgaa qabeenyaa ta’an baasuu.\n- Chatbot fayyadamuun odeeffannoo miidhaa ykn soba uumu.\n- Tajaajila cabsuuf ykn harkisaan itti seenuu yaaluu.\n\n4. Qabeenya Barruu\n- Barruu keessan (barruu fi suurawwan) isin qabattu.\n- Barruu dhaabuun keessan akka isaan app keessatti mul’atanii fi qoodamaniif fayyadamuu nuuf hayyama kennuu keessan.\n- Deebiin AI appicha kan maddisiifame Google Gemini yoo ta’u, odeeffannoo qofaaf.\n\n5. Argamuu Tajaajilaa\nAppicha guyyaa fi halkan 24 sa’aatti argamsiisuuf yaalna, garuu tajaajila qindeessuuf ykn fooyyessuuf yeroo murtaa’u argamsiisuu dhaabuu dandeenya.\n\n6. Waadaa Hin jiru\nAppichi 'akkuma jirutti' kenname. Dhukkuba adda baasuun, qilleensa ragaan, gatii gabaa ykn gorsi AI 100% sirrii ta’uu waadaa hin galnu.\n\n7. Daangaa Ittigaafatamaa\nHanga seerri hayyamutti, nu oomisha sayyuu, hoongoo faayinaansii ykn murteewwan appicha irratti hundaa’an irratti ittigaafatamummaa hin qabnu.\n\n8. Cufamuu\nYoo seerota kana cabsitan, akkaawuntii keessan cufuu ykn dhou dandeenya.\n\n9. Seera Bulchaa\nSeerotni kun seera Itiyoophiyaatiin bulaman.\n\n10. Nu Quunnamaa\nGaaffii yoo qabaattan, support@farmerassistant.com nuuf barreessaa.",
+      },
       // Chatbot
+      'farm_assistants': {
+        'english': 'DA Chatbot',
+        'amharic': 'DA Chatbot',
+        'afanOromo': 'DA Chatbot',
+      },
       'farm_assistant': {
-        'english': 'Farm Assistant',
-        'amharic': 'የገበሬ ረዳት',
-        'afanOromo': 'Gargaarsa Qonna',
+        'english': 'DA Mobile',
+        'amharic': 'DA Mobile',
+        'afanOromo': 'DA Mobile',
       },
       'online_real_time': {
         'english': 'Online • Real-time advice',

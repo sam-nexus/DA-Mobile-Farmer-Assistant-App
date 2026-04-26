@@ -19,9 +19,10 @@ class _MarketScreenState extends State<MarketScreen> {
   String _selectedMarket = 'all_markets';
   String _sortBy = 'price_high_to_low';
   bool _isLoading = true;
+  bool _hasError = false;
+  bool _isOfflineMode = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Market filter options
   final List<String> _allMarketKeys = [
     'all_markets',
     'addis_mercato',
@@ -40,33 +41,20 @@ class _MarketScreenState extends State<MarketScreen> {
     'recently_updated',
   ];
 
-  // High-quality crop images from Unsplash
   final Map<String, String> _cropImages = {
-    'Maize':
-        'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&h=400&fit=crop&crop=center',
-    'Wheat':
-        'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=400&fit=crop&crop=center',
-    'Teff':
-        'https://images.unsplash.com/photo-1593115057322-e94b77572f20?w=400&h=400&fit=crop&crop=center',
-    'Barley':
-        'https://images.unsplash.com/photo-1597689010063-86acbcf3b5c9?w=400&h=400&fit=crop&crop=center',
-    'Coffee':
-        'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center',
-    'Sorghum':
-        'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&h=400&fit=crop&crop=center',
-    'Chickpea':
-        'https://images.unsplash.com/photo-1582721475776-8d5fc2c7553d?w=400&h=400&fit=crop&crop=center',
-    'Lentil':
-        'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&h=400&fit=crop&crop=center',
-    'Sesame':
-        'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&h=400&fit=crop&crop=center',
-    'Millet':
-        'https://images.unsplash.com/photo-1560807707-8cc77767d783?w=400&h=400&fit=crop&crop=center',
-    'Rice':
-        'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=400&fit=crop&crop=center',
+    'Maize': 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&h=400&fit=crop&crop=center',
+    'Wheat': 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=400&fit=crop&crop=center',
+    'Teff': 'https://images.unsplash.com/photo-1593115057322-e94b77572f20?w=400&h=400&fit=crop&crop=center',
+    'Barley': 'https://images.unsplash.com/photo-1597689010063-86acbcf3b5c9?w=400&h=400&fit=crop&crop=center',
+    'Coffee': 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center',
+    'Sorghum': 'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&h=400&fit=crop&crop=center',
+    'Chickpea': 'https://images.unsplash.com/photo-1582721475776-8d5fc2c7553d?w=400&h=400&fit=crop&crop=center',
+    'Lentil': 'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&h=400&fit=crop&crop=center',
+    'Sesame': 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&h=400&fit=crop&crop=center',
+    'Millet': 'https://images.unsplash.com/photo-1560807707-8cc77767d783?w=400&h=400&fit=crop&crop=center',
+    'Rice': 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=400&fit=crop&crop=center',
   };
 
-  // Fallback colors for each crop
   final Map<String, Color> _cropColors = {
     'Maize': const Color(0xFFF9A825),
     'Wheat': const Color(0xFFF57C00),
@@ -87,42 +75,63 @@ class _MarketScreenState extends State<MarketScreen> {
     _loadMarketData();
   }
 
-  Future<void> _loadMarketData() async {
-    // First, try to load cached data
-    final cached = await _marketService.getCachedMarketPrices();
-    if (cached != null && cached.isNotEmpty) {
-      setState(() {
-        _marketPrices = cached;
-        _isLoading = false;
-      });
-    }
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
-    // Then, try to fetch fresh data
+  Future<void> _loadMarketData() async {
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+      _isOfflineMode = false;
+    });
+
+    // Try to fetch fresh data first
     try {
       final fresh = await _marketService.fetchMarketPrices();
       if (mounted) {
         setState(() {
           _marketPrices = fresh;
           _isLoading = false;
+          _hasError = false;
+          _isOfflineMode = false;
         });
+        // Cache is already saved inside fetchMarketPrices
       }
     } catch (error) {
-      // If we had no cache and fetch fails, show error
-      if (cached == null && mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load market data: $error')),
-        );
+      // Fresh data failed – try to load from cache
+      final cached = await _marketService.getCachedMarketPrices();
+      if (cached != null && cached.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _marketPrices = cached;
+            _isLoading = false;
+            _isOfflineMode = true;
+          });
+        }
+      } else {
+        // No cache and fetch failed
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _hasError = true;
+          });
+        }
       }
     }
   }
 
-  // All the following methods are exactly as in the original file
+  Future<void> _retryLoad() async {
+    await _loadMarketData();
+  }
+
+  // ----------------------------------------------------------------------
+  // UI Helpers
+  // ----------------------------------------------------------------------
   Widget _buildCropImage(String cropName, {double size = 40}) {
-    final imageUrl =
-        _cropImages[cropName] ??
+    final imageUrl = _cropImages[cropName] ??
         'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=400&h=400&fit=crop';
     final cropColor = _cropColors[cropName] ?? AppColors.primaryGreen;
 
@@ -193,10 +202,7 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
-  String _getLocalizedCropName(
-    String englishCropName,
-    LanguageProvider languageProvider,
-  ) {
+  String _getLocalizedCropName(String englishCropName, LanguageProvider languageProvider) {
     final cropMap = {
       'All Crops': 'all_crops',
       'Maize': 'maize',
@@ -211,15 +217,11 @@ class _MarketScreenState extends State<MarketScreen> {
       'Millet': 'millet',
       'Rice': 'rice',
     };
-
     final cropKey = cropMap[englishCropName] ?? englishCropName.toLowerCase();
     return languageProvider.getLocalizedString(cropKey);
   }
 
-  String _getLocalizedMarketName(
-    String englishMarketName,
-    LanguageProvider languageProvider,
-  ) {
+  String _getLocalizedMarketName(String englishMarketName, LanguageProvider languageProvider) {
     final marketMap = {
       'Addis Mercato': 'addis_mercato',
       'Shashemene Market': 'shashemene_market',
@@ -229,22 +231,38 @@ class _MarketScreenState extends State<MarketScreen> {
       'Gonder Market': 'gonder_market',
       'Mercato': 'mercato',
     };
-
-    final marketKey =
-        marketMap[englishMarketName] ??
-        englishMarketName.toLowerCase().replaceAll(' ', '_');
+    final marketKey = marketMap[englishMarketName] ?? englishMarketName.toLowerCase().replaceAll(' ', '_');
     return languageProvider.getLocalizedString(marketKey);
   }
 
   String _getLocalizedTrend(String trend, LanguageProvider languageProvider) {
-    if (trend.contains('↑')) {
-      return languageProvider.getLocalizedString('trend_up');
-    } else if (trend.contains('↓')) {
-      return languageProvider.getLocalizedString('trend_down');
-    }
+    if (trend.contains('↑')) return languageProvider.getLocalizedString('trend_up');
+    if (trend.contains('↓')) return languageProvider.getLocalizedString('trend_down');
     return trend;
   }
 
+  Color _getTrendColor(double v) {
+    if (v > 0) return Colors.green.shade400;
+    if (v < 0) return Colors.red.shade400;
+    return Colors.orange.shade400;
+  }
+
+  String _formatUpdateTime(DateTime updateTime, LanguageProvider languageProvider) {
+    final now = DateTime.now();
+    final difference = now.difference(updateTime);
+    if (difference.inMinutes < 1) return languageProvider.getLocalizedString('just_now');
+    if (difference.inMinutes < 60) {
+      return '${difference.inMinutes} ${languageProvider.getLocalizedString('minutes_ago')}';
+    }
+    if (difference.inHours < 24) {
+      return '${difference.inHours} ${languageProvider.getLocalizedString('hours_ago')}';
+    }
+    return '${difference.inDays} ${languageProvider.getLocalizedString('days_ago')}';
+  }
+
+  // ----------------------------------------------------------------------
+  // Build Methods
+  // ----------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
     final languageProvider = Provider.of<LanguageProvider>(context);
@@ -258,6 +276,7 @@ class _MarketScreenState extends State<MarketScreen> {
     final bodySize = w * 0.033;
     final smallSize = w * 0.028;
 
+    // Loading state
     if (_isLoading) {
       return Scaffold(
         backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
@@ -280,22 +299,62 @@ class _MarketScreenState extends State<MarketScreen> {
       );
     }
 
+    // Error state (no cache, fetch failed)
+    if (_hasError) {
+      return Scaffold(
+        backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(w * 0.08),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.wifi_off,
+                  size: 60,
+                  color: isDark ? Colors.white70 : Colors.grey.shade600,
+                ),
+                SizedBox(height: h * 0.02),
+                Text(
+                  'No internet connection.\nPlease check your network and try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: bodySize,
+                    color: isDark ? Colors.white70 : Colors.grey.shade700,
+                  ),
+                ),
+                SizedBox(height: h * 0.03),
+                ElevatedButton(
+                  onPressed: _retryLoad,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    'Retry',
+                    style: TextStyle(color: Colors.white, fontSize: bodySize),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     // Filter and sort
     List<MarketPrice> filtered = _marketPrices.where((p) {
       final englishCropName = p.crop ?? '';
       final englishMarketName = p.market ?? '';
       final searchTerm = _searchController.text.toLowerCase();
-
-      final matchesSearch =
-          searchTerm.isEmpty ||
+      final matchesSearch = searchTerm.isEmpty ||
           englishCropName.toLowerCase().contains(searchTerm) ||
           englishMarketName.toLowerCase().contains(searchTerm);
-
-      final matchesMarket =
-          _selectedMarket == 'all_markets' ||
+      final matchesMarket = _selectedMarket == 'all_markets' ||
           _getLocalizedMarketName(p.market ?? '', languageProvider) ==
               languageProvider.getLocalizedString(_selectedMarket);
-
       return matchesSearch && matchesMarket;
     }).toList();
 
@@ -308,702 +367,536 @@ class _MarketScreenState extends State<MarketScreen> {
         case 'name_z_to_a':
           return (b.crop ?? '').compareTo(a.crop ?? '');
         case 'recently_updated':
-          return (b.updateTime ?? DateTime.now()).compareTo(
-            a.updateTime ?? DateTime.now(),
-          );
-        default: // 'price_high_to_low'
+          return (b.updateTime ?? DateTime.now()).compareTo(a.updateTime ?? DateTime.now());
+        default:
           return (b.price ?? 0).compareTo(a.price ?? 0);
       }
     });
 
     // Trending list
     List<MarketPrice> trending = List.from(_marketPrices)
-      ..sort(
-        (a, b) => (b.changePercentage ?? 0).compareTo(a.changePercentage ?? 0),
-      );
+      ..sort((a, b) => (b.changePercentage ?? 0).compareTo(a.changePercentage ?? 0));
 
     return Scaffold(
       backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
-      body: CustomScrollView(
-        slivers: [
-          /// MARKET INSIGHT CARD
-          SliverToBoxAdapter(
-            child: Container(
-              margin: EdgeInsets.all(w * 0.04),
-              padding: EdgeInsets.all(w * 0.05),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                color:
-                    AppColors.primaryGreen, // consistent green for both themes
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.3),
-                    blurRadius: 15,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    languageProvider.getLocalizedString('market_insights'),
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: titleSize * 1.1,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  SizedBox(height: h * 0.008),
-                  Text(
-                    languageProvider.getLocalizedString(
-                      'market_insights_subtitle',
-                    ),
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
-                      fontSize: bodySize * 0.95,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          /// SEARCH BAR
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.01,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey.shade800 : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-                      blurRadius: 8,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: languageProvider.getLocalizedString(
-                      'search_crops_markets',
-                    ),
-                    hintStyle: TextStyle(
-                      color: isDark ? Colors.white70 : Colors.grey.shade600,
-                    ),
-                    prefixIcon: Icon(Icons.search, color: theme.primaryColor),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: Icon(
-                              Icons.clear,
-                              color: isDark ? Colors.white70 : Colors.grey,
-                            ),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() {});
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: w * 0.04,
-                      vertical: h * 0.018,
-                    ),
-                  ),
-                  style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black,
-                    fontSize: bodySize,
-                  ),
-                  onChanged: (value) => setState(() {}),
-                ),
-              ),
-            ),
-          ),
-
-          /// FILTERS
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.01,
-              ),
+      body: Column(
+        children: [
+          // Offline banner (only when using cached data)
+          if (_isOfflineMode && _marketPrices.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              color: Colors.orange.withOpacity(0.9),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.grey.shade800 : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(
-                              isDark ? 0.2 : 0.05,
-                            ),
-                            blurRadius: 6,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.03,
-                          vertical: h * 0.008,
-                        ),
-                        child: DropdownButton<String>(
-                          value: _selectedMarket,
-                          isExpanded: true,
-                          icon: Icon(
-                            Icons.location_on,
-                            color: theme.primaryColor,
-                            size: bodySize * 1.2,
-                          ),
-                          underline: const SizedBox(),
-                          dropdownColor: isDark
-                              ? Colors.grey.shade900
-                              : Colors.white,
-                          items: _allMarketKeys.map((String marketKey) {
-                            return DropdownMenuItem<String>(
-                              value: marketKey,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.store,
-                                    size: bodySize,
-                                    color: theme.primaryColor,
-                                  ),
-                                  SizedBox(width: w * 0.02),
-                                  Flexible(
-                                    child: Text(
-                                      languageProvider.getLocalizedString(
-                                        marketKey,
-                                      ),
-                                      style: TextStyle(
-                                        fontSize: bodySize,
-                                        color: isDark
-                                            ? Colors.white
-                                            : Colors.black,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (String? newValue) {
-                            setState(() {
-                              _selectedMarket = newValue!;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: w * 0.03),
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.grey.shade800 : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(
-                              isDark ? 0.2 : 0.05,
-                            ),
-                            blurRadius: 6,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.03,
-                          vertical: h * 0.008,
-                        ),
-                        child: DropdownButton<String>(
-                          value: _sortBy,
-                          isExpanded: true,
-                          icon: Icon(
-                            Icons.sort,
-                            color: theme.primaryColor,
-                            size: bodySize * 1.2,
-                          ),
-                          underline: const SizedBox(),
-                          dropdownColor: isDark
-                              ? Colors.grey.shade900
-                              : Colors.white,
-                          items: _sortOptionKeys.map((String optionKey) {
-                            IconData icon;
-                            switch (optionKey) {
-                              case 'price_high_to_low':
-                                icon = Icons.arrow_downward;
-                                break;
-                              case 'price_low_to_high':
-                                icon = Icons.arrow_upward;
-                                break;
-                              case 'recently_updated':
-                                icon = Icons.access_time;
-                                break;
-                              default:
-                                icon = Icons.sort_by_alpha;
-                            }
-                            return DropdownMenuItem<String>(
-                              value: optionKey,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    icon,
-                                    size: bodySize,
-                                    color: theme.primaryColor,
-                                  ),
-                                  SizedBox(width: w * 0.02),
-                                  Flexible(
-                                    child: Text(
-                                      languageProvider.getLocalizedString(
-                                        optionKey,
-                                      ),
-                                      style: TextStyle(
-                                        fontSize: bodySize,
-                                        color: isDark
-                                            ? Colors.white
-                                            : Colors.black,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (String? newValue) {
-                            setState(() {
-                              _sortBy = newValue!;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
+                  const Icon(Icons.wifi_off, size: 18, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Offline Mode – Showing cached prices',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
             ),
-          ),
-
-          /// TRENDING SECTION
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: w * 0.04,
-                vertical: h * 0.015,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        languageProvider.getLocalizedString('trending_today'),
-                        style: TextStyle(
-                          fontSize: titleSize,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
+          Expanded(
+            child: CustomScrollView(
+              slivers: [
+                // Market insight card (modern gradient)
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: EdgeInsets.all(w * 0.04),
+                    padding: EdgeInsets.all(w * 0.05),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.primaryGreen, AppColors.secondaryGreen],
                       ),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: w * 0.025,
-                          vertical: h * 0.005,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryGreen.withOpacity(0.3),
+                          blurRadius: 15,
+                          spreadRadius: 2,
+                          offset: const Offset(0, 5),
                         ),
-                        decoration: BoxDecoration(
-                          color: theme.primaryColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${trending.take(5).length} ${languageProvider.getLocalizedString('items')}',
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          languageProvider.getLocalizedString('market_insights'),
                           style: TextStyle(
-                            fontSize: smallSize,
-                            color: theme.primaryColor,
-                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                            fontSize: titleSize * 1.2,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: h * 0.015),
-                  SizedBox(
-                    height: h * 0.18,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: trending.take(5).length,
-                      itemBuilder: (context, i) {
-                        final p = trending[i];
-                        final localizedCropName = _getLocalizedCropName(
-                          p.crop ?? 'Unknown',
-                          languageProvider,
-                        );
-                        final localizedMarketName = _getLocalizedMarketName(
-                          p.market ?? 'Unknown Market',
-                          languageProvider,
-                        );
-                        final localizedTrend = _getLocalizedTrend(
-                          p.trend ?? '→ 0%',
-                          languageProvider,
-                        );
-
-                        return Container(
-                          width: w * 0.45,
-                          margin: EdgeInsets.only(right: w * 0.03),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: isDark
-                                  ? [Colors.grey.shade800, Colors.grey.shade900]
-                                  : [Colors.white, Colors.grey.shade50],
-                            ),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isDark
-                                  ? Colors.grey.shade700
-                                  : Colors.grey.shade200,
-                              width: 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(
-                                  isDark ? 0.2 : 0.05,
-                                ),
-                                blurRadius: 8,
-                                spreadRadius: 1,
-                              ),
-                            ],
+                        SizedBox(height: h * 0.008),
+                        Text(
+                          languageProvider.getLocalizedString('market_insights_subtitle'),
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.9),
+                            fontSize: bodySize * 0.95,
+                            height: 1.4,
                           ),
-                          child: Padding(
-                            padding: EdgeInsets.all(w * 0.04),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    _buildCropImage(
-                                      p.crop ?? 'Unknown',
-                                      size: 32,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Search bar with shadow
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.grey.shade800 : Colors.white,
+                        borderRadius: BorderRadius.circular(30),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                            blurRadius: 8,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          hintText: languageProvider.getLocalizedString('search_crops_markets'),
+                          hintStyle: TextStyle(
+                            color: isDark ? Colors.white70 : Colors.grey.shade600,
+                          ),
+                          prefixIcon: Icon(Icons.search, color: theme.primaryColor),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: Icon(Icons.clear, color: isDark ? Colors.white70 : Colors.grey),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.018),
+                        ),
+                        style: TextStyle(
+                          color: isDark ? Colors.white : Colors.black,
+                          fontSize: bodySize,
+                        ),
+                        onChanged: (value) => setState(() {}),
+                      ),
+                    ),
+                  ),
+                ),
+                // Filters (modern chips style)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              color: isDark ? Colors.grey.shade800 : Colors.white,
+                              borderRadius: BorderRadius.circular(30),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                                  blurRadius: 6,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: DropdownButton<String>(
+                              value: _selectedMarket,
+                              isExpanded: true,
+                              icon: Icon(Icons.location_on, color: theme.primaryColor),
+                              underline: const SizedBox(),
+                              dropdownColor: isDark ? Colors.grey.shade900 : Colors.white,
+                              items: _allMarketKeys.map((String marketKey) {
+                                return DropdownMenuItem<String>(
+                                  value: marketKey,
+                                  child: Text(
+                                    languageProvider.getLocalizedString(marketKey),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: bodySize,
+                                      color: isDark ? Colors.white : Colors.black,
                                     ),
-                                    SizedBox(width: w * 0.02),
-                                    Expanded(
-                                      child: Text(
-                                        localizedCropName,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (String? newValue) {
+                                setState(() => _selectedMarket = newValue!);
+                              },
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: w * 0.02),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              color: isDark ? Colors.grey.shade800 : Colors.white,
+                              borderRadius: BorderRadius.circular(30),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                                  blurRadius: 6,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: DropdownButton<String>(
+                              value: _sortBy,
+                              isExpanded: true,
+                              icon: Icon(Icons.sort, color: theme.primaryColor),
+                              underline: const SizedBox(),
+                              dropdownColor: isDark ? Colors.grey.shade900 : Colors.white,
+                              items: _sortOptionKeys.map((String optionKey) {
+                                return DropdownMenuItem<String>(
+                                  value: optionKey,
+                                  child: Text(
+                                    languageProvider.getLocalizedString(optionKey),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: bodySize,
+                                      color: isDark ? Colors.white : Colors.black,
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (String? newValue) {
+                                setState(() => _sortBy = newValue!);
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Trending section
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.015),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              languageProvider.getLocalizedString('trending_today'),
+                              style: TextStyle(
+                                fontSize: titleSize,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : Colors.black,
+                              ),
+                            ),
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: w * 0.025, vertical: h * 0.005),
+                              decoration: BoxDecoration(
+                                color: theme.primaryColor.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '${trending.take(5).length} ${languageProvider.getLocalizedString('items')}',
+                                style: TextStyle(
+                                  fontSize: smallSize,
+                                  color: theme.primaryColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: h * 0.015),
+                        SizedBox(
+                          height: h * 0.18,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: trending.take(5).length,
+                            itemBuilder: (context, i) {
+                              final p = trending[i];
+                              final localizedCropName = _getLocalizedCropName(p.crop ?? 'Unknown', languageProvider);
+                              final localizedMarketName = _getLocalizedMarketName(p.market ?? 'Unknown Market', languageProvider);
+                              final localizedTrend = _getLocalizedTrend(p.trend ?? '→ 0%', languageProvider);
+                              return Container(
+                                width: w * 0.42,
+                                margin: EdgeInsets.only(right: w * 0.03),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isDark
+                                        ? [Colors.grey.shade800, Colors.grey.shade900]
+                                        : [Colors.white, Colors.grey.shade50],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isDark ? Colors.grey.shade700 : Colors.grey.shade200,
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                                      blurRadius: 8,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.all(w * 0.04),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _buildCropImage(p.crop ?? 'Unknown', size: 32),
+                                          SizedBox(width: w * 0.02),
+                                          Expanded(
+                                            child: Text(
+                                              localizedCropName,
+                                              style: TextStyle(
+                                                fontSize: bodySize,
+                                                fontWeight: FontWeight.w700,
+                                                color: isDark ? Colors.white : Colors.black,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                              maxLines: 1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(height: h * 0.005),
+                                      Text(
+                                        localizedMarketName,
                                         style: TextStyle(
-                                          fontSize: bodySize,
-                                          fontWeight: FontWeight.w700,
-                                          color: isDark
-                                              ? Colors.white
-                                              : Colors.black,
+                                          fontSize: smallSize * 0.9,
+                                          color: isDark ? Colors.white70 : Colors.grey.shade600,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                         maxLines: 1,
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(height: h * 0.005),
-                                Text(
-                                  localizedMarketName,
-                                  style: TextStyle(
-                                    fontSize: smallSize * 0.9,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.grey.shade600,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                                const Spacer(),
-                                Text(
-                                  '${(p.price ?? 0).toStringAsFixed(1)} ${languageProvider.getLocalizedString(p.unit ?? 'ETB/kg')}',
-                                  style: TextStyle(
-                                    fontSize: titleSize * 0.9,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryGreen,
-                                  ),
-                                ),
-                                SizedBox(height: h * 0.005),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      (p.changePercentage ?? 0) > 0
-                                          ? Icons.trending_up
-                                          : (p.changePercentage ?? 0) < 0
-                                          ? Icons.trending_down
-                                          : Icons.horizontal_rule,
-                                      color: _getTrendColor(
-                                        p.changePercentage ?? 0,
-                                      ),
-                                      size: bodySize,
-                                    ),
-                                    SizedBox(width: w * 0.01),
-                                    Text(
-                                      localizedTrend,
-                                      style: TextStyle(
-                                        color: _getTrendColor(
-                                          p.changePercentage ?? 0,
+                                      const Spacer(),
+                                      Text(
+                                        '${(p.price ?? 0).toStringAsFixed(1)} ${languageProvider.getLocalizedString(p.unit ?? 'ETB/kg')}',
+                                        style: TextStyle(
+                                          fontSize: titleSize * 0.9,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primaryGreen,
                                         ),
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: bodySize * 0.9,
                                       ),
-                                    ),
-                                  ],
+                                      SizedBox(height: h * 0.005),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            (p.changePercentage ?? 0) > 0
+                                                ? Icons.trending_up
+                                                : (p.changePercentage ?? 0) < 0
+                                                ? Icons.trending_down
+                                                : Icons.horizontal_rule,
+                                            color: _getTrendColor(p.changePercentage ?? 0),
+                                            size: bodySize,
+                                          ),
+                                          SizedBox(width: w * 0.01),
+                                          Text(
+                                            localizedTrend,
+                                            style: TextStyle(
+                                              color: _getTrendColor(p.changePercentage ?? 0),
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: bodySize * 0.9,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Market list header
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: w * 0.04, right: w * 0.04, top: h * 0.03, bottom: h * 0.01),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          languageProvider.getLocalizedString('market_prices'),
+                          style: TextStyle(
+                            fontSize: titleSize,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
+                        ),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: w * 0.03, vertical: h * 0.005),
+                          decoration: BoxDecoration(
+                            color: theme.primaryColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${filtered.length} ${languageProvider.getLocalizedString('items')}',
+                            style: TextStyle(
+                              fontSize: smallSize,
+                              color: theme.primaryColor,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        );
-                      },
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-
-          /// MARKET LIST HEADER
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: w * 0.04,
-                right: w * 0.04,
-                top: h * 0.03,
-                bottom: h * 0.01,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    languageProvider.getLocalizedString('market_prices'),
-                    style: TextStyle(
-                      fontSize: titleSize,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : Colors.black,
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: w * 0.03,
-                      vertical: h * 0.005,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${filtered.length} ${languageProvider.getLocalizedString('items')}',
-                      style: TextStyle(
-                        fontSize: smallSize,
-                        color: theme.primaryColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          /// MARKET LIST
-          SliverList(
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final p = filtered[index];
-              final localizedCropName = _getLocalizedCropName(
-                p.crop ?? 'Unknown',
-                languageProvider,
-              );
-              final localizedMarketName = _getLocalizedMarketName(
-                p.market ?? 'Unknown Market',
-                languageProvider,
-              );
-              final localizedTrend = _getLocalizedTrend(
-                p.trend ?? '→ 0%',
-                languageProvider,
-              );
-
-              return Container(
-                margin: EdgeInsets.symmetric(
-                  horizontal: w * 0.04,
-                  vertical: h * 0.006,
                 ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? [
-                            Colors.grey.shade800.withOpacity(0.7),
-                            Colors.grey.shade900.withOpacity(0.7),
-                          ]
-                        : [Colors.white, Colors.grey.shade50],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isDark ? Colors.grey.shade700 : Colors.grey.shade200,
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.1 : 0.05),
-                      blurRadius: 6,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(w * 0.04),
-                  child: Row(
-                    children: [
-                      _buildCropImage(p.crop ?? 'Unknown', size: 48),
-                      SizedBox(width: w * 0.04),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              localizedCropName,
-                              style: TextStyle(
-                                fontSize: bodySize,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.white : Colors.black,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                            SizedBox(height: h * 0.005),
-                            Text(
-                              localizedMarketName,
-                              style: TextStyle(
-                                fontSize: smallSize,
-                                color: isDark
-                                    ? Colors.white70
-                                    : Colors.grey.shade600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                            SizedBox(height: h * 0.005),
-                            Row(
-                              children: [
-                                Icon(
-                                  (p.changePercentage ?? 0) > 0
-                                      ? Icons.trending_up
-                                      : (p.changePercentage ?? 0) < 0
-                                      ? Icons.trending_down
-                                      : Icons.horizontal_rule,
-                                  color: _getTrendColor(
-                                    p.changePercentage ?? 0,
-                                  ),
-                                  size: smallSize * 1.1,
-                                ),
-                                SizedBox(width: w * 0.01),
-                                Text(
-                                  localizedTrend,
-                                  style: TextStyle(
-                                    color: _getTrendColor(
-                                      p.changePercentage ?? 0,
-                                    ),
-                                    fontSize: smallSize,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                SizedBox(width: w * 0.02),
-                                Expanded(
-                                  child: Text(
-                                    _formatUpdateTime(
-                                      p.updateTime ?? DateTime.now(),
-                                      languageProvider,
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: smallSize * 0.9,
-                                      color: isDark
-                                          ? Colors.white60
-                                          : Colors.grey.shade500,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                              ],
+                // Market list (improved card design)
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final p = filtered[index];
+                      final localizedCropName = _getLocalizedCropName(p.crop ?? 'Unknown', languageProvider);
+                      final localizedMarketName = _getLocalizedMarketName(p.market ?? 'Unknown Market', languageProvider);
+                      final localizedTrend = _getLocalizedTrend(p.trend ?? '→ 0%', languageProvider);
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.006),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: isDark
+                                ? [Colors.grey.shade800.withOpacity(0.8), Colors.grey.shade900.withOpacity(0.8)]
+                                : [Colors.white, Colors.grey.shade50],
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isDark ? Colors.grey.shade700 : Colors.grey.shade200,
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(isDark ? 0.1 : 0.05),
+                              blurRadius: 6,
+                              spreadRadius: 1,
                             ),
                           ],
                         ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            (p.price ?? 0).toStringAsFixed(1),
-                            style: TextStyle(
-                              fontSize: titleSize * 0.9,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryGreen,
-                            ),
+                        child: Padding(
+                          padding: EdgeInsets.all(w * 0.04),
+                          child: Row(
+                            children: [
+                              _buildCropImage(p.crop ?? 'Unknown', size: 48),
+                              SizedBox(width: w * 0.04),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      localizedCropName,
+                                      style: TextStyle(
+                                        fontSize: bodySize,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? Colors.white : Colors.black,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                    SizedBox(height: h * 0.005),
+                                    Text(
+                                      localizedMarketName,
+                                      style: TextStyle(
+                                        fontSize: smallSize,
+                                        color: isDark ? Colors.white70 : Colors.grey.shade600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                    SizedBox(height: h * 0.005),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          (p.changePercentage ?? 0) > 0
+                                              ? Icons.trending_up
+                                              : (p.changePercentage ?? 0) < 0
+                                              ? Icons.trending_down
+                                              : Icons.horizontal_rule,
+                                          color: _getTrendColor(p.changePercentage ?? 0),
+                                          size: smallSize * 1.1,
+                                        ),
+                                        SizedBox(width: w * 0.01),
+                                        Text(
+                                          localizedTrend,
+                                          style: TextStyle(
+                                            color: _getTrendColor(p.changePercentage ?? 0),
+                                            fontSize: smallSize,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        SizedBox(width: w * 0.02),
+                                        Expanded(
+                                          child: Text(
+                                            _formatUpdateTime(p.updateTime ?? DateTime.now(), languageProvider),
+                                            style: TextStyle(
+                                              fontSize: smallSize * 0.9,
+                                              color: isDark ? Colors.white60 : Colors.grey.shade500,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    (p.price ?? 0).toStringAsFixed(1),
+                                    style: TextStyle(
+                                      fontSize: titleSize * 0.9,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primaryGreen,
+                                    ),
+                                  ),
+                                  Text(
+                                    languageProvider.getLocalizedString(p.unit ?? 'ETB/kg'),
+                                    style: TextStyle(
+                                      fontSize: smallSize,
+                                      color: isDark ? Colors.white70 : Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          Text(
-                            languageProvider.getLocalizedString(
-                              p.unit ?? 'ETB/kg',
-                            ),
-                            style: TextStyle(
-                              fontSize: smallSize,
-                              color: isDark
-                                  ? Colors.white70
-                                  : Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      );
+                    },
+                    childCount: filtered.length,
                   ),
                 ),
-              );
-            }, childCount: filtered.length),
+                SliverToBoxAdapter(child: SizedBox(height: h * 0.08)),
+              ],
+            ),
           ),
-
-          SliverToBoxAdapter(child: SizedBox(height: h * 0.08)),
         ],
       ),
     );
-  }
-
-  Color _getTrendColor(double v) {
-    if (v > 0) return Colors.green.shade400;
-    if (v < 0) return Colors.red.shade400;
-    return Colors.orange.shade400;
-  }
-
-  String _formatUpdateTime(
-    DateTime updateTime,
-    LanguageProvider languageProvider,
-  ) {
-    final now = DateTime.now();
-    final difference = now.difference(updateTime);
-
-    if (difference.inMinutes < 1) {
-      return languageProvider.getLocalizedString('just_now');
-    } else if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} ${languageProvider.getLocalizedString('minutes_ago')}';
-    } else if (difference.inHours < 24) {
-      return '${difference.inHours} ${languageProvider.getLocalizedString('hours_ago')}';
-    } else {
-      return '${difference.inDays} ${languageProvider.getLocalizedString('days_ago')}';
-    }
   }
 }

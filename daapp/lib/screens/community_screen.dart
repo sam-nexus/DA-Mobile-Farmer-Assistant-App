@@ -502,7 +502,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 }
 
 // ---------------------------------------------------------------------
-// PostCard (updated with expert badge)
+// PostCard (expert badge now appears correctly)
 // ---------------------------------------------------------------------
 class PostCard extends StatelessWidget {
   final Map<String, dynamic> post;
@@ -546,9 +546,11 @@ class PostCard extends StatelessWidget {
     final isLiked = post['is_liked'] ?? false;
     final likeCount = post['like_count'] ?? 0;
     final commentCount = post['comment_count'] ?? 0;
-    final authorRole = post['author_role'] ?? 'farmer';
-    final isAdmin = authorRole == 'admin';
-    final isExpert = authorRole == 'expert';
+
+    // Correctly read the role from the post data
+    final String? authorRole = post['author_role'] as String?;
+    final bool isExpert = authorRole?.toLowerCase() == 'expert';
+    final bool isAdmin = authorRole?.toLowerCase() == 'admin';
 
     final avatarColor = isAdmin
         ? Colors.orange.shade100
@@ -556,7 +558,8 @@ class PostCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      elevation: 2,
+      elevation: 4,
+      shadowColor: Colors.black.withOpacity(0.15),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: isDarkMode ? Colors.grey.shade800 : Colors.white,
       child: Padding(
@@ -569,65 +572,62 @@ class PostCard extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundImage: const AssetImage(
-                    'assets/images/proIcon.jpg',
-                  ),
+                  backgroundImage: const AssetImage('assets/images/proIcon.jpg'),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            post['farmer_name'] ?? 'Farmer',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(width: 6),
-                          if (isAdmin)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.orange,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Text(
-                                'Admin',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          if (isExpert)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Text(
-                                'Verified Agricultural Expert',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                        ],
+                      // Farmer's name
+                      Text(
+                        post['farmer_name'] ?? 'Farmer',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
+                      const SizedBox(height: 2),
+                      // Role badge (below the name)
+                      if (isExpert)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade700,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'Verified Agricultural Expert',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      if (isAdmin)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.orange,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'Admin',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      // Creation date
                       Text(
                         _formatDate(post['created_at']),
                         style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade500,
+                          fontSize: 11,
+                          color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade500,
                         ),
                       ),
                     ],
@@ -701,9 +701,7 @@ class PostCard extends StatelessWidget {
                   errorBuilder: (_, __, ___) => Container(
                     height: 480,
                     color: Colors.grey.shade300,
-                    child: const Center(
-                      child: Icon(Icons.broken_image, size: 50),
-                    ),
+                    child: const Center(child: Icon(Icons.broken_image, size: 50)),
                   ),
                 ),
               ),
@@ -721,9 +719,7 @@ class PostCard extends StatelessWidget {
                           isLiked ? Icons.favorite : Icons.favorite_border,
                           color: isLiked
                               ? Colors.red
-                              : (isDarkMode
-                                    ? Colors.white70
-                                    : Colors.grey.shade700),
+                              : (isDarkMode ? Colors.white70 : Colors.grey.shade700),
                           size: 22,
                         ),
                         const SizedBox(width: 4),
@@ -741,9 +737,7 @@ class PostCard extends StatelessWidget {
                         Icon(
                           Icons.comment_outlined,
                           size: 22,
-                          color: isDarkMode
-                              ? Colors.white70
-                              : Colors.grey.shade700,
+                          color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
                         ),
                         const SizedBox(width: 4),
                         Text('$commentCount'),

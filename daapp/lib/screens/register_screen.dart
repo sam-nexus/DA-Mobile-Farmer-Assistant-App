@@ -5,6 +5,7 @@ import '../providers/language_provider.dart';
 import '../utils/constants.dart';
 import 'main_app_screen.dart';
 import 'login_screen.dart';
+import 'privacy_terms_screen.dart'; // <-- import the new screen
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -28,6 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
+  bool _agreedToTerms = false; // <-- new checkbox state
 
   @override
   void initState() {
@@ -53,6 +55,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _handleRegister(BuildContext context) async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_agreedToTerms) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Please agree to the Privacy Policy and Terms of Service')),
+      );
+      return;
+    }
 
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
@@ -395,11 +403,61 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                               ),
                             if (authProvider.errorMessage != null) const SizedBox(height: 16),
+                            // ----- NEW: Terms & Privacy agreement row -----
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value: _agreedToTerms,
+                                  onChanged: (value) => setState(() => _agreedToTerms = value ?? false),
+                                  activeColor: theme.primaryColor,
+                                ),
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(builder: (context) => const PrivacyTermsScreen()),
+                                      );
+                                    },
+                                    child: RichText(
+                                      text: TextSpan(
+                                        style: TextStyle(
+                                          color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
+                                          fontSize: 12,
+                                        ),
+                                        children: [
+                                          const TextSpan(text: 'I agree to the '),
+                                          TextSpan(
+                                            text: 'Privacy Policy',
+                                            style: TextStyle(
+                                              color: theme.primaryColor,
+                                              decoration: TextDecoration.underline,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          const TextSpan(text: ' and '),
+                                          TextSpan(
+                                            text: 'Terms of Service',
+                                            style: TextStyle(
+                                              color: theme.primaryColor,
+                                              decoration: TextDecoration.underline,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            // Register button (enabled only if agreed)
                             SizedBox(
                               width: double.infinity,
                               height: 56,
                               child: ElevatedButton(
-                                onPressed: (_isLoading || authProvider.isLoading) ? null : () => _handleRegister(context),
+                                onPressed: (_isLoading || authProvider.isLoading || !_agreedToTerms) ? null : () => _handleRegister(context),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: theme.primaryColor,
                                   foregroundColor: Colors.white,

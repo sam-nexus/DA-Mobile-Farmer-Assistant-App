@@ -60,8 +60,8 @@ class AuthProvider with ChangeNotifier {
             email: userEmail,
             region: userRegion ?? 'Addis Ababa',
             language: userLanguage ?? 'English',
-            authorRole: prefs.getString('author_role') ?? 'Farmer',
-            profileImage: userImage ?? 'https://i.pravatar.cc/300',
+            authorRole: prefs.getString('role') ?? 'Farmer',
+            profileImage: userImage,
             registrationDate: registrationDate != null
                 ? DateTime.parse(registrationDate)
                 : DateTime.now(),
@@ -165,7 +165,7 @@ class AuthProvider with ChangeNotifier {
           email: null, // not provided in this response
           region: 'Addis Ababa', // default
           language: 'English', // default
-          authorRole: farmer['author_role'] ?? 'Farmer',
+          authorRole: farmer['role'] ?? 'Farmer',
           profileImage: 'https://i.pravatar.cc/300', // default
           registrationDate: DateTime.now(),
         );
@@ -305,7 +305,7 @@ class AuthProvider with ChangeNotifier {
               ? email.trim()
               : null,
           region: region,
-          authorRole: farmer['author_role'],
+          authorRole: farmer['role'],
           language: language,
           profileImage: data['profileImage'] ?? 'https://i.pravatar.cc/300',
           registrationDate: DateTime.now(),
@@ -393,7 +393,7 @@ class AuthProvider with ChangeNotifier {
           email: userData['email'] ?? _currentUser?.email,
           region: userData['region'] ?? _currentUser?.region ?? 'Addis Ababa',
           language: userData['language'] ?? _currentUser?.language ?? 'English',
-          authorRole: userData['author_role'] ?? _currentUser?.authorRole ?? 'Farmer',
+          authorRole: userData['role'],
           profileImage:
               userData['profileImage'] ??
               _currentUser?.profileImage ??

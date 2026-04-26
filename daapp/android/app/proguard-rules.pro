@@ -6,6 +6,3 @@
 
 # Ignore deprecated FirebaseInstanceId (used by older ML Kit versions)
 -dontwarn com.google.firebase.iid.**
-
-# Optional: keep all ML Kit classes (if still having issues)
--keep class com.google.mlkit.** { *; }

@@ -82,7 +82,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
     // Then attempt to fetch fresh data
     try {
       final data = await _service.getComments(token, widget.postId);
-      final freshComments = List<Map<String, dynamic>>.from(data['data']);
+      // REVERSE the list so oldest comments are on top
+      final freshComments = List<Map<String, dynamic>>.from(
+        data['data'],
+      ).reversed.toList();
       setState(() {
         _comments = freshComments;
         _isLoading = false;
@@ -91,15 +94,14 @@ class _CommentsScreenState extends State<CommentsScreen> {
       });
       await _saveToCache(freshComments);
     } catch (e) {
-      // If we have no cache and fetch fails, show error
       if (_comments.isEmpty) {
         setState(() {
           _isLoading = false;
-          _error = 'Unable to load comments. Please check your internet connection.';
+          _error =
+              'Unable to load comments. Please check your internet connection.';
           _isOfflineMode = true;
         });
       } else {
-        // We have cached data – show a non‑intrusive snackbar
         setState(() {
           _isLoading = false;
           _isOfflineMode = true;
@@ -107,7 +109,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Using cached comments. Connect to internet for latest updates.'),
+              content: Text(
+                'Using cached comments. Connect to internet for latest updates.',
+              ),
               backgroundColor: Colors.orange,
               duration: Duration(seconds: 3),
             ),
@@ -120,9 +124,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
   Future<void> _addComment() async {
     final content = _commentController.text.trim();
     if (content.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Comment cannot be empty')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Comment cannot be empty')));
       return;
     }
     if (content.length > 300) {
@@ -137,29 +141,38 @@ class _CommentsScreenState extends State<CommentsScreen> {
     final token = authProvider.token;
     if (token == null) {
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Not authenticated')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
       return;
     }
 
     try {
-      final newComment = await _service.addComment(token, widget.postId, content);
+      final newComment = await _service.addComment(
+        token,
+        widget.postId,
+        content,
+      );
       setState(() {
-        _comments.insert(0, newComment['data']);
+        final newCommentData = newComment['data'];
+        // Manually add the current user's name because the API may not return it
+        newCommentData['farmer_name'] =
+            authProvider.currentUser?.name ?? 'Farmer';
+        _comments.add(newCommentData);
         _commentController.clear();
-        _isOfflineMode = false; // successful online operation
+        _isOfflineMode = false;
       });
       await _saveToCache(_comments);
     } catch (e) {
       String errorMsg = e.toString();
-      if (errorMsg.contains('SocketException') || errorMsg.contains('Connection refused')) {
+      if (errorMsg.contains('SocketException') ||
+          errorMsg.contains('Connection refused')) {
         errorMsg = 'No internet connection. Please try again later.';
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $errorMsg')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $errorMsg')));
       }
     } finally {
       setState(() => _isSubmitting = false);
@@ -197,22 +210,29 @@ class _CommentsScreenState extends State<CommentsScreen> {
     if (token == null) return;
 
     try {
-      await _service.editComment(token, widget.postId, comment['comment_id'], controller.text.trim());
+      await _service.editComment(
+        token,
+        widget.postId,
+        comment['comment_id'],
+        controller.text.trim(),
+      );
       setState(() {
-        final index = _comments.indexWhere((c) => c['comment_id'] == comment['comment_id']);
+        final index = _comments.indexWhere(
+          (c) => c['comment_id'] == comment['comment_id'],
+        );
         if (index != -1) _comments[index]['content'] = controller.text.trim();
       });
       await _saveToCache(_comments);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Comment updated')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Comment updated')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -249,9 +269,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
       await _saveToCache(_comments);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -296,54 +316,57 @@ class _CommentsScreenState extends State<CommentsScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.wifi_off,
-                                size: 60,
-                                color: isDarkMode ? Colors.white70 : Colors.grey,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: isDarkMode ? Colors.white70 : Colors.grey[600],
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: _loadComments,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Theme.of(context).primaryColor,
-                                ),
-                                child: const Text('Retry'),
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.wifi_off,
+                            size: 60,
+                            color: isDarkMode ? Colors.white70 : Colors.grey,
                           ),
-                        ),
-                      )
-                    : _comments.isEmpty
-                        ? const Center(child: Text('No comments yet. Be the first!'))
-                        : ListView.builder(
-                            itemCount: _comments.length,
-                            itemBuilder: (context, index) {
-                              final comment = _comments[index];
-                              final isOwnComment = (comment['farmer_id'].toString() == currentFarmerId);
-                              final isExpert = comment['author_role'] == 'expert';
-                              return _buildCommentCard(
-                                comment,
-                                isOwnComment,
-                                isExpert,
-                                isDarkMode,
-                                authProvider,
-                              );
-                            },
+                          const SizedBox(height: 16),
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: isDarkMode
+                                  ? Colors.white70
+                                  : Colors.grey[600],
+                            ),
                           ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: _loadComments,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Theme.of(context).primaryColor,
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _comments.isEmpty
+                ? const Center(child: Text('No comments yet. Be the first!'))
+                : ListView.builder(
+                    itemCount: _comments.length,
+                    itemBuilder: (context, index) {
+                      final comment = _comments[index];
+                      final isOwnComment =
+                          (comment['farmer_id'].toString() == currentFarmerId);
+                      final isExpert = comment['author_role'] == 'expert';
+                      return _buildCommentCard(
+                        comment,
+                        isOwnComment,
+                        isExpert,
+                        isDarkMode,
+                        authProvider,
+                      );
+                    },
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.all(8.0),
@@ -380,7 +403,13 @@ class _CommentsScreenState extends State<CommentsScreen> {
     bool isDarkMode,
     AuthProvider authProvider,
   ) {
-    final name = comment['name'] ?? 'Farmer';
+    // Debug: print all keys to verify
+
+    final name =
+        comment['farmer_name'] ??
+        comment['farmerName'] ??
+        comment['name'] ??
+        'Farmer';
     final content = comment['content'];
     final createdAt = comment['created_at'];
     final commentId = comment['comment_id'];
@@ -396,7 +425,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
     }
 
     // Content alignment
-    final alignment = isOwnComment ? Alignment.centerRight : Alignment.centerLeft;
+    final alignment = isOwnComment
+        ? Alignment.centerRight
+        : Alignment.centerLeft;
     final margin = isOwnComment
         ? const EdgeInsets.only(left: 60, right: 12, top: 6, bottom: 6)
         : const EdgeInsets.only(left: 12, right: 60, top: 6, bottom: 6);
@@ -424,7 +455,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                   children: [
                     CircleAvatar(
                       radius: 14,
-                      backgroundImage: const AssetImage('assets/images/proIcon.jpg'),
+                      backgroundImage: const AssetImage(
+                        'assets/images/proIcon.jpg',
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
@@ -443,7 +476,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                               'Verified Agricultural Expert',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: isDarkMode ? Colors.green.shade300 : Colors.green.shade800,
+                                color: isDarkMode
+                                    ? Colors.green.shade300
+                                    : Colors.green.shade800,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -462,13 +497,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Row(
-                  mainAxisAlignment: isOwnComment ? MainAxisAlignment.end : MainAxisAlignment.start,
+                  mainAxisAlignment: isOwnComment
+                      ? MainAxisAlignment.end
+                      : MainAxisAlignment.start,
                   children: [
                     Text(
                       _formatDate(createdAt),
                       style: TextStyle(
                         fontSize: 10,
-                        color: isDarkMode ? Colors.white60 : Colors.grey.shade600,
+                        color: isDarkMode
+                            ? Colors.white60
+                            : Colors.grey.shade600,
                       ),
                     ),
                     if (isOwnComment) ...[
@@ -479,8 +518,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
                           if (value == 'delete') _deleteComment(commentId);
                         },
                         itemBuilder: (context) => [
-                          const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                          const PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: Colors.red))),
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Text(
+                              'Delete',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
                         ],
                       ),
                     ],
