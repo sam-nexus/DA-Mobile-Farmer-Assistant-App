@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
 import '../services/community_service.dart';
+import 'package:farmer_assistant/providers/language_provider.dart';
 
 class CommentsScreen extends StatefulWidget {
   final int postId;
@@ -20,6 +21,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
   bool _isLoading = true;
   String? _error;
   final TextEditingController _commentController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   bool _isSubmitting = false;
   bool _isOfflineMode = false;
 
@@ -32,6 +34,13 @@ class _CommentsScreenState extends State<CommentsScreen> {
   void initState() {
     super.initState();
     _loadComments();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _commentController.dispose();
+    super.dispose();
   }
 
   Future<void> _saveToCache(List<Map<String, dynamic>> comments) async {
@@ -61,10 +70,12 @@ class _CommentsScreenState extends State<CommentsScreen> {
   Future<void> _loadComments() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final token = authProvider.token;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+
     if (token == null) {
       setState(() {
         _isLoading = false;
-        _error = 'Not authenticated. Please log in again.';
+        _error = 'not_authenticated';
       });
       return;
     }
@@ -72,6 +83,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
     // First, try to load from cache
     final cached = await _loadFromCache();
     if (cached != null && cached.isNotEmpty) {
+      cached.sort((a, b) => (a['created_at'] ?? '').compareTo(b['created_at'] ?? ''));
       setState(() {
         _comments = cached;
         _isLoading = false;
@@ -82,10 +94,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
     // Then attempt to fetch fresh data
     try {
       final data = await _service.getComments(token, widget.postId);
-      // REVERSE the list so oldest comments are on top
-      final freshComments = List<Map<String, dynamic>>.from(
-        data['data'],
-      ).reversed.toList();
+      final freshComments = List<Map<String, dynamic>>.from(data['data']);
+      // Sort by created_at ascending (oldest first)
+      freshComments.sort((a, b) => (a['created_at'] ?? '').compareTo(b['created_at'] ?? ''));
       setState(() {
         _comments = freshComments;
         _isLoading = false;
@@ -97,8 +108,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       if (_comments.isEmpty) {
         setState(() {
           _isLoading = false;
-          _error =
-              'Unable to load comments. Please check your internet connection.';
+          _error = 'unable_to_load_comments';
           _isOfflineMode = true;
         });
       } else {
@@ -108,12 +118,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Using cached comments. Connect to internet for latest updates.',
-              ),
+            SnackBar(
+              content: Text(lang.getLocalizedString('using_cached_comments')),
               backgroundColor: Colors.orange,
-              duration: Duration(seconds: 3),
+              duration: const Duration(seconds: 3),
             ),
           );
         }
@@ -123,15 +131,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
 
   Future<void> _addComment() async {
     final content = _commentController.text.trim();
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+
     if (content.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Comment cannot be empty')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(lang.getLocalizedString('comment_empty'))),
+      );
       return;
     }
     if (content.length > 300) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Comment must be 300 characters or less')),
+        SnackBar(content: Text(lang.getLocalizedString('comment_too_long'))),
       );
       return;
     }
@@ -141,38 +151,41 @@ class _CommentsScreenState extends State<CommentsScreen> {
     final token = authProvider.token;
     if (token == null) {
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(lang.getLocalizedString('not_authenticated'))),
+      );
       return;
     }
 
     try {
-      final newComment = await _service.addComment(
-        token,
-        widget.postId,
-        content,
-      );
+      final newComment = await _service.addComment(token, widget.postId, content);
+      final newCommentData = newComment['data'];
+      newCommentData['farmer_name'] = authProvider.currentUser?.name ?? 'Farmer';
       setState(() {
-        final newCommentData = newComment['data'];
-        // Manually add the current user's name because the API may not return it
-        newCommentData['farmer_name'] =
-            authProvider.currentUser?.name ?? 'Farmer';
         _comments.add(newCommentData);
         _commentController.clear();
         _isOfflineMode = false;
       });
       await _saveToCache(_comments);
+      // Scroll to bottom to show the new comment
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     } catch (e) {
       String errorMsg = e.toString();
-      if (errorMsg.contains('SocketException') ||
-          errorMsg.contains('Connection refused')) {
-        errorMsg = 'No internet connection. Please try again later.';
+      if (errorMsg.contains('SocketException') || errorMsg.contains('Connection refused')) {
+        errorMsg = lang.getLocalizedString('no_internet_connection');
       }
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $errorMsg')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $errorMsg')),
+        );
       }
     } finally {
       setState(() => _isSubmitting = false);
@@ -180,25 +193,26 @@ class _CommentsScreenState extends State<CommentsScreen> {
   }
 
   Future<void> _editComment(Map<String, dynamic> comment) async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final controller = TextEditingController(text: comment['content']);
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit Comment'),
+        title: Text(lang.getLocalizedString('edit_comment')),
         content: TextField(
           controller: controller,
           maxLines: 3,
           maxLength: 300,
-          decoration: const InputDecoration(hintText: 'Edit your comment'),
+          decoration: InputDecoration(hintText: lang.getLocalizedString('edit_your_comment')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(lang.getLocalizedString('cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
+            child: Text(lang.getLocalizedString('save')),
           ),
         ],
       ),
@@ -217,40 +231,42 @@ class _CommentsScreenState extends State<CommentsScreen> {
         controller.text.trim(),
       );
       setState(() {
-        final index = _comments.indexWhere(
-          (c) => c['comment_id'] == comment['comment_id'],
-        );
+        final index = _comments.indexWhere((c) => c['comment_id'] == comment['comment_id']);
         if (index != -1) _comments[index]['content'] = controller.text.trim();
       });
       await _saveToCache(_comments);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Comment updated')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('comment_updated'))),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $e')),
+        );
       }
     }
   }
 
   Future<void> _deleteComment(int commentId) async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Comment'),
-        content: const Text('Are you sure?'),
+        title: Text(lang.getLocalizedString('delete_comment')),
+        content: Text(lang.getLocalizedString('delete_comment_confirm')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(lang.getLocalizedString('cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            child: Text(
+              lang.getLocalizedString('delete'),
+              style: const TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -267,11 +283,16 @@ class _CommentsScreenState extends State<CommentsScreen> {
         _comments.removeWhere((c) => c['comment_id'] == commentId);
       });
       await _saveToCache(_comments);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('comment_deleted'))),
+        );
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $e')),
+        );
       }
     }
   }
@@ -290,12 +311,12 @@ class _CommentsScreenState extends State<CommentsScreen> {
     final authProvider = Provider.of<AuthProvider>(context);
     final currentFarmerId = authProvider.currentUser?.id;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final lang = Provider.of<LanguageProvider>(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Comments')),
+      appBar: AppBar(title: Text(lang.getLocalizedString('comments'))),
       body: Column(
         children: [
-          // Offline indicator (only when using cached data)
           if (_isOfflineMode && _comments.isNotEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -306,7 +327,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                   const Icon(Icons.wifi_off, size: 16, color: Colors.orange),
                   const SizedBox(width: 4),
                   Text(
-                    'Offline mode - showing cached comments',
+                    lang.getLocalizedString('offline_mode_cached_comments'),
                     style: TextStyle(fontSize: 12, color: Colors.orange[700]),
                   ),
                 ],
@@ -329,12 +350,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            _error!,
+                            lang.getLocalizedString(_error!),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: isDarkMode
-                                  ? Colors.white70
-                                  : Colors.grey[600],
+                              color: isDarkMode ? Colors.white70 : Colors.grey[600],
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -343,20 +362,20 @@ class _CommentsScreenState extends State<CommentsScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Theme.of(context).primaryColor,
                             ),
-                            child: const Text('Retry'),
+                            child: Text(lang.getLocalizedString('retry')),
                           ),
                         ],
                       ),
                     ),
                   )
                 : _comments.isEmpty
-                ? const Center(child: Text('No comments yet. Be the first!'))
+                ? Center(child: Text(lang.getLocalizedString('no_comments_yet')))
                 : ListView.builder(
+                    controller: _scrollController,
                     itemCount: _comments.length,
                     itemBuilder: (context, index) {
                       final comment = _comments[index];
-                      final isOwnComment =
-                          (comment['farmer_id'].toString() == currentFarmerId);
+                      final isOwnComment = (comment['farmer_id'].toString() == currentFarmerId);
                       final isExpert = comment['author_role'] == 'expert';
                       return _buildCommentCard(
                         comment,
@@ -375,9 +394,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 Expanded(
                   child: TextField(
                     controller: _commentController,
-                    decoration: const InputDecoration(
-                      hintText: 'Write a comment...',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      hintText: lang.getLocalizedString('write_a_comment'),
+                      border: const OutlineInputBorder(),
                     ),
                     maxLength: 300,
                   ),
@@ -403,18 +422,11 @@ class _CommentsScreenState extends State<CommentsScreen> {
     bool isDarkMode,
     AuthProvider authProvider,
   ) {
-    // Debug: print all keys to verify
-
-    final name =
-        comment['farmer_name'] ??
-        comment['farmerName'] ??
-        comment['name'] ??
-        'Farmer';
+    final name = comment['farmer_name'] ?? comment['farmerName'] ?? comment['name'] ?? 'Farmer';
     final content = comment['content'];
     final createdAt = comment['created_at'];
     final commentId = comment['comment_id'];
 
-    // Background color for expert comments (subtle green tint)
     Color? cardColor;
     if (isExpert) {
       cardColor = isDarkMode
@@ -424,10 +436,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       cardColor = isDarkMode ? Colors.grey.shade800 : Colors.white;
     }
 
-    // Content alignment
-    final alignment = isOwnComment
-        ? Alignment.centerRight
-        : Alignment.centerLeft;
+    final alignment = isOwnComment ? Alignment.centerRight : Alignment.centerLeft;
     final margin = isOwnComment
         ? const EdgeInsets.only(left: 60, right: 12, top: 6, bottom: 6)
         : const EdgeInsets.only(left: 12, right: 60, top: 6, bottom: 6);
@@ -436,15 +445,11 @@ class _CommentsScreenState extends State<CommentsScreen> {
       alignment: alignment,
       child: Container(
         margin: margin,
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
-        ),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
         child: Card(
           color: cardColor,
           elevation: 1.5,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
@@ -453,11 +458,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(
+                    const CircleAvatar(
                       radius: 14,
-                      backgroundImage: const AssetImage(
-                        'assets/images/proIcon.jpg',
-                      ),
+                      backgroundImage: AssetImage('assets/images/proIcon.jpg'),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
@@ -466,19 +469,14 @@ class _CommentsScreenState extends State<CommentsScreen> {
                         children: [
                           Text(
                             name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                           ),
                           if (isExpert)
                             Text(
-                              'Verified Agricultural Expert',
+                              Provider.of<LanguageProvider>(context).getLocalizedString('expert_badge'),
                               style: TextStyle(
                                 fontSize: 10,
-                                color: isDarkMode
-                                    ? Colors.green.shade300
-                                    : Colors.green.shade800,
+                                color: isDarkMode ? Colors.green.shade300 : Colors.green.shade800,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -497,17 +495,13 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Row(
-                  mainAxisAlignment: isOwnComment
-                      ? MainAxisAlignment.end
-                      : MainAxisAlignment.start,
+                  mainAxisAlignment: isOwnComment ? MainAxisAlignment.end : MainAxisAlignment.start,
                   children: [
                     Text(
                       _formatDate(createdAt),
                       style: TextStyle(
                         fontSize: 10,
-                        color: isDarkMode
-                            ? Colors.white60
-                            : Colors.grey.shade600,
+                        color: isDarkMode ? Colors.white60 : Colors.grey.shade600,
                       ),
                     ),
                     if (isOwnComment) ...[
@@ -518,15 +512,15 @@ class _CommentsScreenState extends State<CommentsScreen> {
                           if (value == 'delete') _deleteComment(commentId);
                         },
                         itemBuilder: (context) => [
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'edit',
-                            child: Text('Edit'),
+                            child: Text(Provider.of<LanguageProvider>(context).getLocalizedString('edit')),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'delete',
                             child: Text(
-                              'Delete',
-                              style: TextStyle(color: Colors.red),
+                              Provider.of<LanguageProvider>(context).getLocalizedString('delete'),
+                              style: const TextStyle(color: Colors.red),
                             ),
                           ),
                         ],

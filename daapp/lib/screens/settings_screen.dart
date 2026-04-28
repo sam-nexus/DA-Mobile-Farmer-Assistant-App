@@ -312,42 +312,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       width: 1,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        languageProvider.getLocalizedString('other_settings'),
-                        style: TextStyle(
-                          fontSize: screenWidth * 0.045,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      ListTile(
-                        leading: Icon(Icons.notifications_none, color: theme.primaryColor),
-                        title: Text(
-                          languageProvider.getLocalizedString('push_notifications'),
-                          style: TextStyle(color: theme.colorScheme.onSurface),
-                        ),
-                        trailing: Switch(
-                          value: true, // placeholder
-                          onChanged: (value) {},
-                          activeThumbColor: theme.primaryColor,
-                        ),
-                      ),
-                      ListTile(
-                        leading: Icon(Icons.privacy_tip_outlined, color: theme.primaryColor),
-                        title: Text(
-                          languageProvider.getLocalizedString('privacy_settings'),
-                          style: TextStyle(color: theme.colorScheme.onSurface),
-                        ),
-                        onTap: () {
-                          // Navigate to privacy settings later
-                        },
-                      ),
-                    ],
-                  ),
+                  
                 ),
               ],
             ),

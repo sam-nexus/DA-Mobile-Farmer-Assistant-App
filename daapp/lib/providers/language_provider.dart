@@ -119,8 +119,8 @@ class LanguageProvider extends ChangeNotifier {
       },
       'app_name': {
         'english': 'DA Mobile',
-        'amharic': 'የገበሬ ረዳት',
-        'afanOromo': 'Gargaarsa Qonna',
+        'amharic': 'ዲኤ ሞባይል',
+        'afanOromo': 'DA Mobile',
       },
       'welcome_description': {
         'english':
@@ -128,6 +128,12 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'በኢትዮጵያ ውስጥ የተሻለ ምርት እና ዘላቂ ግብርና ለማግኘት የእርስዎ ብልህ የግብርና ተጋሩ',
         'afanOromo':
             'Gargaarsi keessan qonna abbaa gammachuu irratti hojjechuufi dhaabbata qonna Itoophiyaa keessatti',
+      },
+      'reset_password_instruction': {
+        'english': 'Enter the OTP sent to {0} and choose a new password.',
+        'amharic': 'ወደ {0} የተላከውን ኦቲፒ ያስገቡ እና አዲስ ይለፍ ቃል ይምረጡ።',
+        'afanOromo':
+            'OTP gara {0} ergame galchiifi jecha darbuu haaraa filadhu.',
       },
       'get_started': {
         'english': 'Get Started',
@@ -461,13 +467,198 @@ class LanguageProvider extends ChangeNotifier {
         'amharic': 'ስለ DA ሞባይል መተግበሪያ',
         'afanOromo': 'Waa’ee App Mobayilaa DA',
       },
+      'create_post': {
+        'english': 'Create Post',
+        'amharic': 'ልጥፍ ፍጠር',
+        'afanOromo': 'Maxxansa Uumi',
+      },
+      'edit_post': {
+        'english': 'Edit Post',
+        'amharic': 'ልጥፍ አርትዕ',
+        'afanOromo': 'Maxxansa Gulaali',
+      },
+      'whats_on_your_mind': {
+        'english': 'What\'s on your mind?',
+        'amharic': 'አእምሮዎ ላይ ምን አለ?',
+        'afanOromo': 'Manni keessan maal jira?',
+      },
+      'choose_from_gallery': {
+        'english': 'Choose from Gallery',
+        'amharic': 'ከጋለሪ ይምረጡ',
+        'afanOromo': 'Galeerii irraa filadhu',
+      },
+      'take_a_photo': {
+        'english': 'Take a Photo',
+        'amharic': 'ፎቶ ያንሱ',
+        'afanOromo': 'Suuraa Kaasi',
+      },
+      'add_image': {
+        'english': 'Add Image',
+        'amharic': 'ምስል ያክሉ',
+        'afanOromo': 'Suuraa Dabalii',
+      },
+      'publish': {
+        'english': 'Publish',
+        'amharic': 'አሳትም',
+        'afanOromo': 'Maxxansii',
+      },
+      'update_post': {
+        'english': 'Update Post',
+        'amharic': 'ልጥፍ አዘምን',
+        'afanOromo': 'Maxxansa Haaromsaa',
+      },
+      'post_needs_content': {
+        'english': 'Please add a description or an image',
+        'amharic': 'እባክዎ መግለጫ ወይም ምስል ያክሉ',
+        'afanOromo': 'Maaloo ibsa ykn suuraa dabali',
+      },
+      'description_too_long': {
+        'english': 'Description must be 500 characters or less',
+        'amharic': 'መግለጫው ከ500 ቁምፊ መብለጥ የለበትም',
+        'afanOromo': 'Ibsaan qubeelota 500 ykn gadi ta\'uu qaba',
+      },
+      'not_authenticated': {
+        'english': 'Not authenticated. Please log in again.',
+        'amharic': 'አልተረጋገጠም። እባክዎ እንደገና ይግቡ።',
+        'afanOromo': 'Mirkanaa’aa hin taane. Maaloo irra deebi’ee galmaa’aa.',
+      },
+      'post_updated': {
+        'english': 'Post updated',
+        'amharic': 'ልጥፍ ተሻሽሏል',
+        'afanOromo': 'Maxxansi haaromfame',
+      },
+      'post_created': {
+        'english': 'Post created',
+        'amharic': 'ልጥፍ ተፈጥሯል',
+        'afanOromo': 'Maxxansi uumame',
+      },
+      'unexpected_error': {
+        'english': 'An unexpected error occurred. Please try again.',
+        'amharic': 'ያልተጠበቀ ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።',
+        'afanOromo': 'Dogoggorri hin eeggamne uumame. Maaloo irra deebi’aa.',
+      },
+      'no_internet_connection': {
+        'english':
+            'No internet connection. Please check your network and try again.',
+        'amharic': 'የበይነመረብ ግንኙነት የለም። እባክዎ አውታረመረብዎን ያረጋግጡ እና እንደገና ይሞክሩ።',
+        'afanOromo':
+            'Wal qabsiisi interneedii hin jiru. Maaloo network keessan mirkaneeffadhaa irra deebi’aa.',
+      },
+      'connection_timeout': {
+        'english': 'Connection timeout. Please try again.',
+        'amharic': 'የግንኙነት ጊዜ አልፏል። እባክዎ እንደገና ይሞክሩ።',
+        'afanOromo': 'Yeroo walqabsiisaa darbe. Maaloo irra deebi’aa.',
+      },
+      'secure_connection_failed': {
+        'english': 'Secure connection failed. Please check your internet.',
+        'amharic': 'ደህንነቱ የተጠበቀ ግንኙነት አልተሳካም። እባክዎ በይነመረብዎን ያረጋግጡ።',
+        'afanOromo':
+            'Wal qabsiisi miilkaa’aa hin milkoofne. Maaloo interneedii keessan mirkaneeffadhaa.',
+      },
+      'my_posts': {
+        'english': 'My Posts',
+        'amharic': 'የኔ ልጥፎች',
+        'afanOromo': 'Maxxansotaa Koo',
+      },
+      'offline_mode_cached_posts': {
+        'english': 'Offline Mode – Showing cached posts',
+        'amharic': 'ከመስመር ውጭ ሁነታ – የተቀመጡ ልጥፎች እየታዩ ነው',
+        'afanOromo': 'Haala offline – maxxansotaa kuusame agarsiisaa jira',
+      },
+      'using_cached_posts': {
+        'english':
+            'Using cached posts. Connect to internet for latest updates.',
+        'amharic': 'የተቀመጡ ልጥፎች በመጠቀም ላይ። አዳዲስ ለማግኘት ከኢንተርኔት ጋር ይገናኙ።',
+        'afanOromo':
+            'Maxxansotaa kuusame fayyadamaa jira. Odeeffannoo haaraa argachuuf interneedii wal qabsiisi.',
+      },
+      'unable_to_load_posts': {
+        'english':
+            'Unable to load your posts. Please check your internet connection.',
+        'amharic': 'ልጥፎችዎን መጫን አልተቻለም። እባክዎ የበይነመረብ ግንኙነትዎን ያረጋግጡ።',
+        'afanOromo':
+            'Maxxansotaa keessan fe’achuun hin danda’amne. Maaloo wal qabsiisa interneedii keessan mirkaneeffadhaa.',
+      },
+      'not_authenticated': {
+        'english': 'Not authenticated. Please log in again.',
+        'amharic': 'አልተረጋገጠም። እባክዎ እንደገና ይግቡ።',
+        'afanOromo': 'Mirkanaa’aa hin taane. Maaloo irra deebi’ee galmaa’aa.',
+      },
+      'delete_post': {
+        'english': 'Delete Post',
+        'amharic': 'ልጥፍ ሰርዝ',
+        'afanOromo': 'Maxxansa Haqu',
+      },
+      'delete_post_confirm': {
+        'english': 'Are you sure you want to delete this post?',
+        'amharic': 'ይህን ልጥፍ መሰረዝ እንደሚፈልጉ እርግጠኛ ነዎት?',
+        'afanOromo': 'Maxxansa kana haquu akka barbaaddu mirkaneeffatte?',
+      },
+      'post_deleted': {
+        'english': 'Post deleted',
+        'amharic': 'ልጥፍ ተሰርዟል',
+        'afanOromo': 'Maxxansi haqame',
+      },
+      'edit_post': {
+        'english': 'Edit Post',
+        'amharic': 'ልጥፍ አርትዕ',
+        'afanOromo': 'Maxxansa Gulaali',
+      },
+      'no_posts_yet': {
+        'english': 'No posts yet',
+        'amharic': 'እስካሁን ልጥፍ የለም',
+        'afanOromo': 'Maxxansi amma miti',
+      },
+      'create_first_post_hint': {
+        'english': 'Create your first post from the Community tab',
+        'amharic': 'የመጀመሪያ ልጥፍዎን ከማህበረሰብ ትር ይፍጠሩ',
+        'afanOromo': 'Maxxansa keessan jalqabaa tab Hawaasummaa irraa uumaa',
+      },
+      'retry': {
+        'english': 'Retry',
+        'amharic': 'እንደገና ሞክር',
+        'afanOromo': 'Irra deebi\'i',
+      },
+      'edit': {'english': 'Edit', 'amharic': 'አርትዕ', 'afanOromo': 'Gulaali'},
+      'delete': {'english': 'Delete', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'cancel': {'english': 'Cancel', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'days_ago': {
+        'english': 'days ago',
+        'amharic': 'ቀናት በፊት',
+        'afanOromo': 'guyyoota dura',
+      },
+      'yesterday': {
+        'english': 'Yesterday',
+        'amharic': 'ትናንት',
+        'afanOromo': 'Kaleessa',
+      },
+      'hours_ago': {
+        'english': 'hours ago',
+        'amharic': 'ሰዓታት በፊት',
+        'afanOromo': 'sa\'aatii dura',
+      },
+      'minutes_ago': {
+        'english': 'minutes ago',
+        'amharic': 'ደቂቃዎች በፊት',
+        'afanOromo': 'daqiiqaa dura',
+      },
+      'just_now': {
+        'english': 'Just now',
+        'amharic': 'አሁን',
+        'afanOromo': 'Yeroma ammaa',
+      },
+      'error': {
+        'english': 'Error',
+        'amharic': 'ስህተት',
+        'afanOromo': 'Dogoggora',
+      },
       'about_description': {
         'english':
-            'DA Mobile App is your smart farming companion, designed to empower Ethiopian farmers with real-time weather forecasts, AI-powered disease detection, up-to-date market prices, and a helpful chatbot. Our mission is to increase agricultural productivity and sustainability through accessible digital tools.',
+            'DA Mobile App is your smart farming companion, designed to empower small holder farmers with real-time weather forecasts, AI-powered disease detection, up-to-date market prices, and a helpful chatbot. Our mission is to increase agricultural productivity and sustainability through accessible digital tools.',
         'amharic':
-            'ዲኤ ሞባይል መተግበሪያ የኢትዮጵያ ገበሬዎችን በቅጽበታዊ የአየር ትንበያ፣ በአርቲፊሻል ኢንተሊጀንስ በሽታን መለየት፣ ወቅታዊ የገበያ ዋጋዎች እና ጠቃሚ የውይይት ረዳት በማቅረብ የሚደግፍ የእርስዎ ብልህ የግብርና ጓደኛ ነው። ተልእኳችን በተደራሽ ዲጂታል መሳሪያዎች የግብርና ምርታማነትን እና ዘላቂነትን ማሳደግ ነው።',
+            'ዲኤ ሞባይል መተግበሪያ ገበሬዎችን በቅጽበታዊ የአየር ትንበያ፣ በአርቲፊሻል ኢንተሊጀንስ በሽታን መለየት፣ ወቅታዊ የገበያ ዋጋዎች እና ጠቃሚ የውይይት ረዳት በማቅረብ የሚደግፍ የእርስዎ ብልህ የግብርና ጓደኛ ነው። ተልእኳችን በተደራሽ ዲጂታል መሳሪያዎች የግብርና ምርታማነትን እና ዘላቂነትን ማሳደግ ነው።',
         'afanOromo':
-            'App Mobayilaa DA hiriyyaa qonnaa keessan kan raajiwwan haala qilleensaa yeroo ammaa, hubannoo dhukkubaa AI, gatiwwan gabaa haaraa, fi gargaarsa haasa’aa keessan fayyadamuun qonnaanoota Itoophiyaa humneessuuf uumame. Dhimma keenya meeshaaleen dijitaalaa namni namni fayyadamuun oomisha qonnaa fi dhaabbata qonnaa ol kaasuu dha.',
+            'App Mobayilaa DA hiriyyaa qonnaa keessan kan raajiwwan haala qilleensaa yeroo ammaa, hubannoo dhukkubaa AI, gatiwwan gabaa haaraa, fi gargaarsa haasa’aa keessan fayyadamuun qonnaan bultoota humneessuuf uumame. Dhimma keenya meeshaaleen dijitaalaa namni fayyadamuun oomisha qonnaa ol kaasuu dha.',
       },
       'key_features': {
         'english': 'Key Features',
@@ -1931,6 +2122,243 @@ class LanguageProvider extends ChangeNotifier {
         'english': 'AI Weather Advice',
         'amharic': 'አይ የአየር ምክር',
         'afanOromo': 'Gorsa Qilleensa AI',
+      },
+      'expert_badge': {
+        'english': 'Verified Agricultural Expert',
+        'amharic': 'የተረጋገጠ የግብርና ባለሙያ',
+        'afanOromo': 'Ogeessa Qonnaa Mirkanaa’e',
+      },
+      'community': {
+        'english': 'Community',
+        'amharic': 'ማህበረሰብ',
+        'afanOromo': 'Hawaasummaa',
+      },
+      'create_post': {
+        'english': 'Create Post',
+        'amharic': 'ልጥፍ ፍጠር',
+        'afanOromo': 'Maxxansa Uumi',
+      },
+      'delete_post': {
+        'english': 'Delete Post',
+        'amharic': 'ልጥፍ ሰርዝ',
+        'afanOromo': 'Maxxansa Haqu',
+      },
+      'delete_post_confirm': {
+        'english': 'Are you sure you want to delete this post?',
+        'amharic': 'ይህን ልጥፍ መሰረዝ እንደሚፈልጉ እርግጠኛ ነዎት?',
+        'afanOromo': 'Maxxansa kana haquu akka barbaaddu mirkaneeffatte?',
+      },
+      'edit': {'english': 'Edit', 'amharic': 'አርትዕ', 'afanOromo': 'Gulaali'},
+      'delete': {'english': 'Delete', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'report': {
+        'english': 'Report',
+        'amharic': 'ሪፖርት አድርግ',
+        'afanOromo': 'Gabaasi',
+      },
+      'report_post': {
+        'english': 'Report Post',
+        'amharic': 'ልጥፍ ሪፖርት አድርግ',
+        'afanOromo': 'Maxxansa Gabaasi',
+      },
+      'reason_for_reporting': {
+        'english': 'Reason for reporting',
+        'amharic': 'ሪፖርት ለማድረግ ምክንያት',
+        'afanOromo': 'Sababa gabaasaa',
+      },
+      'cancel': {'english': 'Cancel', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'retry': {
+        'english': 'Retry',
+        'amharic': 'እንደገና ሞክር',
+        'afanOromo': 'Irra deebi\'i',
+      },
+      'offline_mode_cached': {
+        'english': 'Offline mode – showing cached posts',
+        'amharic': 'ከመስመር ውጭ ሁነታ – የተቀመጡ ልጥፎች እየታዩ ነው',
+        'afanOromo': 'Haala offline – maxxansotaa kuusame agarsiisaa jira',
+      },
+      'using_cached_posts': {
+        'english':
+            'Using cached posts. Connect to internet for latest updates.',
+        'amharic': 'የተቀመጡ ልጥፎች በመጠቀም ላይ። አዳዲስ መረጃዎችን ለማግኘት ከኢንተርኔት ጋር ይገናኙ።',
+        'afanOromo':
+            'Maxxansotaa kuusame fayyadamaa jira. Odeeffannoo haaraa argachuuf interneedii wal qabsiisi.',
+      },
+      'post_deleted': {
+        'english': 'Post deleted',
+        'amharic': 'ልጥፍ ተሰርዟል',
+        'afanOromo': 'Maxxansi haqame',
+      },
+      'post_reported': {
+        'english': 'Post reported. Thank you.',
+        'amharic': 'ልጥፍ ሪፖርት ተደርጓል። እናመሰግናለን።',
+        'afanOromo': 'Maxxansi gabaasame. Galatoomi.',
+      },
+      'failed_to_update_like': {
+        'english': 'Failed to update like',
+        'amharic': 'ላይክ ማዘመን አልተቻለም',
+        'afanOromo': 'Like yomaasaamuu hin dandeenye',
+      },
+      'unable_to_load_posts': {
+        'english':
+            'Unable to load posts. Please check your internet connection.',
+        'amharic': 'ልጥፎችን መጫን አልተቻለም። እባክዎ የበይነመረብ ግንኙነትዎን ያረጋግጡ።',
+        'afanOromo':
+            'Maxxansotaa fe’achuun hin danda’amne. Maaloo wal qabsiisa interneedii keessan mirkaneeffadhaa.',
+      },
+      'not_authenticated': {
+        'english': 'Not authenticated. Please log in again.',
+        'amharic': 'አልተረጋገጠም። እባክዎ እንደገና ይግቡ።',
+        'afanOromo': 'Mirkanaa’aa hin taane. Maaloo irra deebi’ee galmaa’aa.',
+      },
+      'error': {
+        'english': 'Error',
+        'amharic': 'ስህተት',
+        'afanOromo': 'Dogoggora',
+      },
+      'days_ago': {
+        'english': 'days ago',
+        'amharic': 'ቀናት በፊት',
+        'afanOromo': 'guyyoota dura',
+      },
+      'yesterday': {
+        'english': 'Yesterday',
+        'amharic': 'ትናንት',
+        'afanOromo': 'Kaleessa',
+      },
+      'comments': {
+        'english': 'Comments',
+        'amharic': 'አስተያየቶች',
+        'afanOromo': 'Yaadannoolee',
+      },
+      'not_authenticated': {
+        'english': 'Not authenticated. Please log in again.',
+        'amharic': 'አልተረጋገጠም። እባክዎ እንደገና ይግቡ።',
+        'afanOromo': 'Mirkanaa’aa hin taane. Maaloo irra deebi’ee galmaa’aa.',
+      },
+      'unable_to_load_comments': {
+        'english':
+            'Unable to load comments. Please check your internet connection.',
+        'amharic': 'አስተያየቶችን መጫን አልተቻለም። እባክዎ የበይነመረብ ግንኙነትዎን ያረጋግጡ።',
+        'afanOromo':
+            'Yaadannoo fe’achuun hin danda’amne. Maaloo wal qabsiisa interneedii keessan mirkaneeffadhaa.',
+      },
+      'using_cached_comments': {
+        'english':
+            'Using cached comments. Connect to internet for latest updates.',
+        'amharic': 'የተቀመጡ አስተያየቶች በመጠቀም ላይ። አዳዲስ ለማግኘት ከኢንተርኔት ጋር ይገናኙ።',
+        'afanOromo':
+            'Yaadannoo kuusame fayyadamaa jira. Odeeffannoo haaraa argachuuf interneedii wal qabsiisi.',
+      },
+      'comment_empty': {
+        'english': 'Comment cannot be empty',
+        'amharic': 'አስተያየት ባዶ መሆን አይችልም',
+        'afanOromo': 'Yaadannoon duwwaa ta’uu hin danda’u',
+      },
+      'comment_too_long': {
+        'english': 'Comment must be 300 characters or less',
+        'amharic': 'አስተያየት ከ300 ቁምፊ መብለጥ የለበትም',
+        'afanOromo': 'Yaadannoon qubeelota 300 ykn gadi ta’uu qaba',
+      },
+      'write_a_comment': {
+        'english': 'Write a comment...',
+        'amharic': 'አስተያየት ይጻፉ...',
+        'afanOromo': 'Yaadannoo barreessi...',
+      },
+      'edit_comment': {
+        'english': 'Edit Comment',
+        'amharic': 'አስተያየት አርትዕ',
+        'afanOromo': 'Yaadannoo Gulaali',
+      },
+      'edit_your_comment': {
+        'english': 'Edit your comment',
+        'amharic': 'አስተያየትዎን ያርትዑ',
+        'afanOromo': 'Yaadannoo keessan gulaalaa',
+      },
+      'save': {'english': 'Save', 'amharic': 'አስቀምጥ', 'afanOromo': 'Olkaayi'},
+      'comment_updated': {
+        'english': 'Comment updated',
+        'amharic': 'አስተያየት ተሻሽሏል',
+        'afanOromo': 'Yaadannon haaromfame',
+      },
+      'delete_comment': {
+        'english': 'Delete Comment',
+        'amharic': 'አስተያየት ሰርዝ',
+        'afanOromo': 'Yaadannoo Haqu',
+      },
+      'delete_comment_confirm': {
+        'english': 'Are you sure?',
+        'amharic': 'እርግጠኛ ነዎት?',
+        'afanOromo': 'Mirkaneeffatte?',
+      },
+      'comment_deleted': {
+        'english': 'Comment deleted',
+        'amharic': 'አስተያየት ተሰርዟል',
+        'afanOromo': 'Yaadannon haqame',
+      },
+      'no_comments_yet': {
+        'english': 'No comments yet. Be the first!',
+        'amharic': 'እስካሁን አስተያየት የለም። የመጀመሪያ ይሁኑ!',
+        'afanOromo': 'Yaadannoon amma miti. Isuma jalqabaa ta’aa!',
+      },
+      'offline_mode_cached_comments': {
+        'english': 'Offline mode – showing cached comments',
+        'amharic': 'ከመስመር ውጭ ሁነታ – የተቀመጡ አስተያየቶች እየታዩ ነው',
+        'afanOromo': 'Haala offline – yaadannoo kuusame agarsiisaa jira',
+      },
+      'no_internet_connection': {
+        'english': 'No internet connection. Please try again later.',
+        'amharic': 'የበይነመረብ ግንኙነት የለም። እባክዎ ቆይተው እንደገና ይሞክሩ።',
+        'afanOromo':
+            'Wal qabsiisi interneedii hin jiru. Maaloo booda irra deebi’aa.',
+      },
+      'error': {
+        'english': 'Error',
+        'amharic': 'ስህተት',
+        'afanOromo': 'Dogoggora',
+      },
+      'retry': {
+        'english': 'Retry',
+        'amharic': 'እንደገና ሞክር',
+        'afanOromo': 'Irra deebi\'i',
+      },
+      'cancel': {'english': 'Cancel', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'delete': {'english': 'Delete', 'amharic': 'ሰርዝ', 'afanOromo': 'Haqi'},
+      'edit': {'english': 'Edit', 'amharic': 'አርትዕ', 'afanOromo': 'Gulaali'},
+      'hours_ago': {
+        'english': 'hours ago',
+        'amharic': 'ሰዓታት በፊት',
+        'afanOromo': 'sa\'aatii dura',
+      },
+      'minutes_ago': {
+        'english': 'minutes ago',
+        'amharic': 'ደቂቃዎች በፊት',
+        'afanOromo': 'daqiiqaa dura',
+      },
+      'just_now': {
+        'english': 'Just now',
+        'amharic': 'አሁን',
+        'afanOromo': 'Yeroma ammaa',
+      },
+      'admin_badge': {
+        'english': 'Admin',
+        'amharic': 'አስተዳዳሪ',
+        'afanOromo': 'Admeenistireetarii',
+      },
+      'expert_badge': {
+        'english': 'Verified Agricultural Expert',
+        'amharic': 'የተረጋገጠ የግብርና ባለሙያ',
+        'afanOromo': 'Ogeessa Qonnaa Mirkanaa’e',
+      },
+      'new_chat': {
+        'english': 'New Chat',
+        'amharic': 'አዲስ ውይይት',
+        'afanOromo': 'Mariin Haaraa',
+      },
+      // In your language provider (JSON or Dart map)
+      'expert_badge': {
+        'english': 'Verified Agricultural Expert',
+        'amharic': 'የተረጋገጠ የግብርና ባለሙያ',
+        'afanOromo': 'Ogeessa Qonnaa Mirkanaa’e',
       },
       'confidence': {
         'english': 'confidence',

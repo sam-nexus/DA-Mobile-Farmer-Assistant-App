@@ -217,11 +217,10 @@ class FarmerAssistantApp extends StatelessWidget {
           routes: {
             '/notifications': (context) => const NotificationsScreen(),
           },
+          // Splash screen removed: directly go to main or welcome screen
           home: Consumer<AuthProvider>(
             builder: (context, authProvider, child) {
-              if (!authProvider.isInitialized) {
-                return const AnimatedSplashScreen();
-              }
+              // Auth provider is fully initialized before runApp, so no need for waiting screen.
               return authProvider.isLoggedIn
                   ? const MainAppScreen()
                   : const WelcomeScreen();
@@ -229,117 +228,6 @@ class FarmerAssistantApp extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// Animated splash screen with professional fade and scale animations
-class AnimatedSplashScreen extends StatefulWidget {
-  const AnimatedSplashScreen({super.key});
-
-  @override
-  State<AnimatedSplashScreen> createState() => _AnimatedSplashScreenState();
-}
-
-class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-    _controller.forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final logoSize = size.width * 0.35;
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
-      body: Center(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ScaleTransition(
-                scale: _scaleAnimation,
-                child: Container(
-                  width: logoSize,
-                  height: logoSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.green.shade700,
-                        Colors.green.shade300,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 15,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.agriculture,
-                      size: 60,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 40),
-              FadeTransition(
-                opacity: _fadeAnimation,
-                child: Column(
-                  children: [
-                    const CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.green),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'DA Mobile',
-                      style: TextStyle(
-                        fontSize: size.width * 0.055,
-                        fontWeight: FontWeight.bold,
-                        color: isDarkMode ? Colors.white : Colors.green.shade700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

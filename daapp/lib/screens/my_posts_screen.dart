@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
 import '../services/community_service.dart';
 import 'create_post_screen.dart';
+import 'package:farmer_assistant/providers/language_provider.dart';
 
 class MyPostsScreen extends StatefulWidget {
   const MyPostsScreen({super.key});
@@ -26,7 +27,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   String? _error;
   bool _isOfflineMode = false;
 
-  // Cache keys
   static const String _cacheKey = 'my_posts_cache';
   static const String _cacheTimestampKey = 'my_posts_timestamp';
   static const Duration _cacheDuration = Duration(minutes: 5);
@@ -87,7 +87,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     if (token == null || farmerId == null) {
       setState(() {
         _isLoading = false;
-        _error = 'Not authenticated';
+        _error = 'not_authenticated';
       });
       return;
     }
@@ -108,7 +108,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
         _error = null;
         _isOfflineMode = false;
       });
-      // Cache first page only
       if (refresh && _currentPage == 1) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_cacheKey, json.encode(_posts));
@@ -120,7 +119,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
           _isLoading = false;
           _isRefreshing = false;
           _isLoadingMore = false;
-          _error = 'Unable to load your posts. Please check your internet connection.';
+          _error = 'unable_to_load_posts';
           _isOfflineMode = true;
         });
       } else {
@@ -130,11 +129,12 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
           _isOfflineMode = true;
         });
         if (mounted) {
+          final lang = Provider.of<LanguageProvider>(context, listen: false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Using cached posts. Connect to internet for latest updates.'),
+            SnackBar(
+              content: Text(lang.getLocalizedString('using_cached_posts')),
               backgroundColor: Colors.orange,
-              duration: Duration(seconds: 3),
+              duration: const Duration(seconds: 3),
             ),
           );
         }
@@ -143,7 +143,8 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200 &&
+    if (_scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 200 &&
         !_isLoadingMore &&
         _hasMore &&
         !_isOfflineMode) {
@@ -162,15 +163,25 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final token = authProvider.token;
     if (token == null) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
 
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Post'),
-        content: const Text('Are you sure you want to delete this post?'),
+        title: Text(lang.getLocalizedString('delete_post')),
+        content: Text(lang.getLocalizedString('delete_post_confirm')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(lang.getLocalizedString('cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              lang.getLocalizedString('delete'),
+              style: const TextStyle(color: Colors.red),
+            ),
+          ),
         ],
       ),
     );
@@ -184,11 +195,15 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, json.encode(_posts));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post deleted')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('post_deleted'))),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $e')),
+        );
       }
     }
   }
@@ -205,32 +220,70 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     }
   }
 
-  String _formatDate(String dateStr) {
+  String _formatDate(String dateStr, LanguageProvider lang) {
     try {
       final date = DateTime.parse(dateStr);
       final now = DateTime.now();
       final diff = now.difference(date);
       if (diff.inDays > 7) return DateFormat('MMM d, yyyy').format(date);
-      if (diff.inDays > 1) return '${diff.inDays} days ago';
-      if (diff.inDays == 1) return 'Yesterday';
-      if (diff.inHours > 0) return '${diff.inHours}h ago';
-      if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
-      return 'Just now';
+      if (diff.inDays > 1) return '${diff.inDays} ${lang.getLocalizedString('days_ago')}';
+      if (diff.inDays == 1) return lang.getLocalizedString('yesterday');
+      if (diff.inHours > 0) return '${diff.inHours} ${lang.getLocalizedString('hours_ago')}';
+      if (diff.inMinutes > 0) return '${diff.inMinutes} ${lang.getLocalizedString('minutes_ago')}';
+      return lang.getLocalizedString('just_now');
     } catch (e) {
       return dateStr;
     }
+  }
+
+  void _showPostOptions(Map<String, dynamic> post) {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: Text(lang.getLocalizedString('edit_post')),
+              onTap: () {
+                Navigator.pop(context);
+                _onEditPost(post);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: Text(
+                lang.getLocalizedString('delete_post'),
+                style: const TextStyle(color: Colors.red),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _onDeletePost(post['post_id']);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final theme = Theme.of(context);
+    final lang = Provider.of<LanguageProvider>(context);
 
     if (_isLoading) {
       return Scaffold(
         backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
         appBar: AppBar(
-          title: const Text('My Posts', style: TextStyle(fontWeight: FontWeight.w600)),
+          title: Text(lang.getLocalizedString('my_posts'), style: const TextStyle(fontWeight: FontWeight.w600)),
           centerTitle: false,
           elevation: 0,
           backgroundColor: Colors.transparent,
@@ -247,7 +300,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('My Posts', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(lang.getLocalizedString('my_posts'), style: const TextStyle(fontWeight: FontWeight.w600)),
         centerTitle: false,
         elevation: 0,
         backgroundColor: Colors.transparent,
@@ -259,7 +312,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
       ),
       body: Column(
         children: [
-          // Offline indicator banner
           if (_isOfflineMode && _posts.isNotEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -269,9 +321,9 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                 children: [
                   const Icon(Icons.wifi_off, size: 18, color: Colors.white),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Offline Mode – Showing cached posts',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                  Text(
+                    lang.getLocalizedString('offline_mode_cached_posts'),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
@@ -293,7 +345,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              _error!,
+                              lang.getLocalizedString(_error!),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: isDarkMode ? Colors.white70 : Colors.grey[700],
@@ -308,7 +360,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              child: const Text('Retry'),
+                              child: Text(lang.getLocalizedString('retry')),
                             ),
                           ],
                         ),
@@ -326,7 +378,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                'No posts yet',
+                                lang.getLocalizedString('no_posts_yet'),
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w500,
@@ -335,7 +387,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Create your first post from the Community tab',
+                                lang.getLocalizedString('create_first_post_hint'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: isDarkMode ? Colors.grey.shade500 : Colors.grey[500],
@@ -371,12 +423,11 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        // Header with date and actions
                                         Row(
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                _formatDate(post['created_at']),
+                                                _formatDate(post['created_at'], lang),
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade500,
@@ -389,18 +440,31 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                                 if (value == 'delete') _onDeletePost(post['post_id']);
                                               },
                                               itemBuilder: (context) => [
-                                                const PopupMenuItem(value: 'edit', child: Row(
-                                                  children: [Icon(Icons.edit, size: 18), SizedBox(width: 8), Text('Edit')],
-                                                )),
-                                                const PopupMenuItem(value: 'delete', child: Row(
-                                                  children: [Icon(Icons.delete, size: 18, color: Colors.red), SizedBox(width: 8), Text('Delete')],
-                                                )),
+                                                PopupMenuItem(
+                                                  value: 'edit',
+                                                  child: Row(
+                                                    children: [
+                                                      const Icon(Icons.edit, size: 18),
+                                                      const SizedBox(width: 8),
+                                                      Text(lang.getLocalizedString('edit')),
+                                                    ],
+                                                  ),
+                                                ),
+                                                PopupMenuItem(
+                                                  value: 'delete',
+                                                  child: Row(
+                                                    children: [
+                                                      const Icon(Icons.delete, size: 18, color: Colors.red),
+                                                      const SizedBox(width: 8),
+                                                      Text(lang.getLocalizedString('delete')),
+                                                    ],
+                                                  ),
+                                                ),
                                               ],
                                             ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
-                                        // Description
                                         if (post['description'] != null && post['description'].isNotEmpty)
                                           Text(
                                             post['description'],
@@ -411,7 +475,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                             ),
                                           ),
                                         const SizedBox(height: 8),
-                                        // Image (with caching optional, but we keep as is)
                                         if (post['image_path'] != null && post['image_path'].isNotEmpty)
                                           ClipRRect(
                                             borderRadius: BorderRadius.circular(12),
@@ -420,6 +483,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                               fit: BoxFit.cover,
                                               width: double.infinity,
                                               height: 450,
+                                              cacheWidth: 800,
                                               loadingBuilder: (context, child, loadingProgress) {
                                                 if (loadingProgress == null) return child;
                                                 return Container(
@@ -436,7 +500,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                                             ),
                                           ),
                                         const SizedBox(height: 8),
-                                        // Stats row
                                         Row(
                                           children: [
                                             Icon(
@@ -479,39 +542,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showPostOptions(Map<String, dynamic> post) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Edit Post'),
-              onTap: () {
-                Navigator.pop(context);
-                _onEditPost(post);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('Delete Post', style: TextStyle(color: Colors.red)),
-              onTap: () {
-                Navigator.pop(context);
-                _onDeletePost(post['post_id']);
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
       ),
     );
   }

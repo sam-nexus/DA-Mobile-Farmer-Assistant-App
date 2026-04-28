@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../services/community_service.dart';
 import 'create_post_screen.dart';
 import 'comments_screen.dart';
+import 'package:farmer_assistant/providers/language_provider.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -27,7 +28,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   String? _error;
   bool _isOfflineMode = false;
 
-  // Cache keys
   static const String _cacheKey = 'community_posts_cache';
   static const String _cacheTimestampKey = 'community_posts_timestamp';
   static const Duration _cacheDuration = Duration(minutes: 5);
@@ -117,7 +117,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (token == null) {
       setState(() {
         _isLoading = false;
-        _error = 'Not authenticated';
+        _error = 'not_authenticated';
       });
       return;
     }
@@ -140,7 +140,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _error = null;
       });
 
-      // Cache first page only
       if (refresh && _currentPage == 1) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_cacheKey, json.encode(_posts));
@@ -150,31 +149,27 @@ class _CommunityScreenState extends State<CommunityScreen> {
         );
       }
     } catch (e) {
-      // If we have no posts and refresh failed, show error
       if (_posts.isEmpty) {
         setState(() {
           _isLoading = false;
           _isRefreshing = false;
           _isLoadingMore = false;
-          _error =
-              'Unable to load posts. Please check your internet connection.';
+          _error = 'unable_to_load_posts';
           _isOfflineMode = true;
         });
       } else {
-        // We have cached data – show a non‑intrusive snackbar
         setState(() {
           _isRefreshing = false;
           _isLoadingMore = false;
           _isOfflineMode = true;
         });
         if (mounted) {
+          final lang = Provider.of<LanguageProvider>(context, listen: false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Using cached posts. Connect to internet for latest updates.',
-              ),
+            SnackBar(
+              content: Text(lang.getLocalizedString('using_cached_posts')),
               backgroundColor: Colors.orange,
-              duration: Duration(seconds: 3),
+              duration: const Duration(seconds: 3),
             ),
           );
         }
@@ -188,7 +183,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         !_isLoadingMore &&
         _hasMore &&
         !_isOfflineMode) {
-      // Don't try to load more when offline
       _isLoadingMore = true;
       _currentPage++;
       _fetchFreshData(refresh: false);
@@ -233,7 +227,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, json.encode(_posts));
     } catch (e) {
-      // Rollback
       setState(() {
         if (oldLiked) {
           _likedPostIds.add(postId);
@@ -246,9 +239,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
       });
       await _saveLikedPosts();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to update like: $e')));
+        final lang = Provider.of<LanguageProvider>(context, listen: false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('failed_to_update_like')}: $e')),
+        );
       }
     }
   }
@@ -257,20 +251,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final token = authProvider.token;
     if (token == null) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
 
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Post'),
-        content: const Text('Are you sure you want to delete this post?'),
+        title: Text(lang.getLocalizedString('delete_post')),
+        content: Text(lang.getLocalizedString('delete_post_confirm')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(lang.getLocalizedString('cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            child: Text(
+              lang.getLocalizedString('delete'),
+              style: const TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -287,15 +285,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, json.encode(_posts));
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post deleted')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('post_deleted'))),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $e')),
+        );
       }
     }
   }
@@ -313,24 +311,25 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _onReportPost(int postId) async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final reasonController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Report Post'),
+        title: Text(lang.getLocalizedString('report_post')),
         content: TextField(
           controller: reasonController,
-          decoration: const InputDecoration(hintText: 'Reason for reporting'),
+          decoration: InputDecoration(hintText: lang.getLocalizedString('reason_for_reporting')),
           maxLines: 3,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(lang.getLocalizedString('cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Report'),
+            child: Text(lang.getLocalizedString('report')),
           ),
         ],
       ),
@@ -345,14 +344,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
       await _service.reportPost(token, postId, reasonController.text.trim());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Post reported. Thank you.')),
+          SnackBar(content: Text(lang.getLocalizedString('post_reported'))),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${lang.getLocalizedString('error')}: $e')),
+        );
       }
     }
   }
@@ -362,12 +361,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final authProvider = Provider.of<AuthProvider>(context);
     final currentFarmerId = authProvider.currentUser?.id;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final lang = Provider.of<LanguageProvider>(context);
 
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
       appBar: AppBar(
         title: Text(
-          'Community',
+          lang.getLocalizedString('community'),
           style: TextStyle(
             color: isDarkMode ? Colors.white : Colors.black,
             fontWeight: FontWeight.bold,
@@ -389,13 +389,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 await _refresh();
               }
             },
-            tooltip: 'Create Post',
+            tooltip: lang.getLocalizedString('create_post'),
           ),
         ],
       ),
       body: Column(
         children: [
-          // Optional offline indicator
           if (_isOfflineMode && _posts.isNotEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -406,7 +405,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   const Icon(Icons.wifi_off, size: 16, color: Colors.orange),
                   const SizedBox(width: 4),
                   Text(
-                    'Offline mode - showing cached posts',
+                    lang.getLocalizedString('offline_mode_cached'),
                     style: TextStyle(fontSize: 12, color: Colors.orange[700]),
                   ),
                 ],
@@ -431,7 +430,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              _error!,
+                              lang.getLocalizedString(_error!),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: isDarkMode
@@ -445,7 +444,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Theme.of(context).primaryColor,
                               ),
-                              child: const Text('Retry'),
+                              child: Text(lang.getLocalizedString('retry')),
                             ),
                           ],
                         ),
@@ -501,9 +500,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 }
 
-// ---------------------------------------------------------------------
-// PostCard (expert badge now appears correctly)
-// ---------------------------------------------------------------------
 class PostCard extends StatelessWidget {
   final Map<String, dynamic> post;
   final bool isOwnPost;
@@ -524,17 +520,17 @@ class PostCard extends StatelessWidget {
     required this.onCommentsTap,
   });
 
-  String _formatDate(String dateStr) {
+  String _formatDate(String dateStr, LanguageProvider lang) {
     try {
       final date = DateTime.parse(dateStr);
       final now = DateTime.now();
       final diff = now.difference(date);
       if (diff.inDays > 7) return DateFormat('MMM d, yyyy').format(date);
-      if (diff.inDays > 1) return '${diff.inDays} days ago';
-      if (diff.inDays == 1) return 'Yesterday';
-      if (diff.inHours > 0) return '${diff.inHours}h ago';
-      if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
-      return 'Just now';
+      if (diff.inDays > 1) return '${diff.inDays} ${lang.getLocalizedString('days_ago')}';
+      if (diff.inDays == 1) return lang.getLocalizedString('yesterday');
+      if (diff.inHours > 0) return '${diff.inHours} ${lang.getLocalizedString('hours_ago')}';
+      if (diff.inMinutes > 0) return '${diff.inMinutes} ${lang.getLocalizedString('minutes_ago')}';
+      return lang.getLocalizedString('just_now');
     } catch (e) {
       return dateStr;
     }
@@ -546,15 +542,10 @@ class PostCard extends StatelessWidget {
     final isLiked = post['is_liked'] ?? false;
     final likeCount = post['like_count'] ?? 0;
     final commentCount = post['comment_count'] ?? 0;
-
-    // Correctly read the role from the post data
     final String? authorRole = post['author_role'] as String?;
     final bool isExpert = authorRole?.toLowerCase() == 'expert';
     final bool isAdmin = authorRole?.toLowerCase() == 'admin';
-
-    final avatarColor = isAdmin
-        ? Colors.orange.shade100
-        : (isDarkMode ? Colors.grey.shade700 : Colors.grey.shade300);
+    final languageProvider = Provider.of<LanguageProvider>(context);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -567,7 +558,6 @@ class PostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 CircleAvatar(
@@ -579,7 +569,6 @@ class PostCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Farmer's name
                       Text(
                         post['farmer_name'] ?? 'Farmer',
                         style: const TextStyle(
@@ -588,7 +577,6 @@ class PostCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      // Role badge (below the name)
                       if (isExpert)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -596,9 +584,9 @@ class PostCard extends StatelessWidget {
                             color: Colors.green.shade700,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Text(
-                            'Verified Agricultural Expert',
-                            style: TextStyle(
+                          child: Text(
+                            languageProvider.getLocalizedString('expert_badge'),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w500,
@@ -612,9 +600,9 @@ class PostCard extends StatelessWidget {
                             color: Colors.orange,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Text(
-                            'Admin',
-                            style: TextStyle(
+                          child: Text(
+                            languageProvider.getLocalizedString('admin_badge'),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w500,
@@ -622,9 +610,8 @@ class PostCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 4),
-                      // Creation date
                       Text(
-                        _formatDate(post['created_at']),
+                        _formatDate(post['created_at'], languageProvider),
                         style: TextStyle(
                           fontSize: 11,
                           color: isDarkMode ? Colors.grey.shade400 : Colors.grey.shade500,
@@ -641,35 +628,35 @@ class PostCard extends StatelessWidget {
                   },
                   itemBuilder: (context) => [
                     if (isOwnPost)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'edit',
                         child: Row(
                           children: [
-                            Icon(Icons.edit, size: 18),
-                            SizedBox(width: 8),
-                            Text('Edit'),
+                            const Icon(Icons.edit, size: 18),
+                            const SizedBox(width: 8),
+                            Text(languageProvider.getLocalizedString('edit')),
                           ],
                         ),
                       ),
                     if (isOwnPost)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
                         child: Row(
                           children: [
-                            Icon(Icons.delete, size: 18, color: Colors.red),
-                            SizedBox(width: 8),
-                            Text('Delete'),
+                            const Icon(Icons.delete, size: 18, color: Colors.red),
+                            const SizedBox(width: 8),
+                            Text(languageProvider.getLocalizedString('delete')),
                           ],
                         ),
                       ),
                     if (!isOwnPost)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'report',
                         child: Row(
                           children: [
-                            Icon(Icons.flag, size: 18),
-                            SizedBox(width: 8),
-                            Text('Report'),
+                            const Icon(Icons.flag, size: 18),
+                            const SizedBox(width: 8),
+                            Text(languageProvider.getLocalizedString('report')),
                           ],
                         ),
                       ),
@@ -678,7 +665,6 @@ class PostCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            // Description
             if (post['description'] != null && post['description'].isNotEmpty)
               Text(
                 post['description'],
@@ -689,7 +675,6 @@ class PostCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 8),
-            // Image
             if (post['image_path'] != null && post['image_path'].isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -698,6 +683,15 @@ class PostCard extends StatelessWidget {
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: 480,
+                  cacheWidth: 800,
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return Container(
+                      height: 480,
+                      color: Colors.grey.shade300,
+                      child: const Center(child: CircularProgressIndicator()),
+                    );
+                  },
                   errorBuilder: (_, __, ___) => Container(
                     height: 480,
                     color: Colors.grey.shade300,
@@ -706,7 +700,6 @@ class PostCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
-            // Action buttons
             Row(
               children: [
                 Expanded(

@@ -103,6 +103,14 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
+      // Validate password length
+      if (password.length < 6) {
+        _errorMessage = 'Password must be at least 6 characters';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
       final url = Uri.parse('$_apiUrl/auth/farmer/login');
       debugPrint('Login URL: $url');
 
@@ -259,6 +267,14 @@ class AuthProvider with ChangeNotifier {
           return false;
         }
         emailToSend = emailTrimmed;
+      }
+
+      // Validate password length
+      if (password.length < 6) {
+        _errorMessage = 'Password must be at least 6 characters';
+        _isLoading = false;
+        notifyListeners();
+        return false;
       }
 
       final response = await http.post(

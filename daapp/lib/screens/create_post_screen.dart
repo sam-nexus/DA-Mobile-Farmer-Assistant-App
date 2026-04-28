@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import '../providers/auth_provider.dart';
 import '../services/community_service.dart';
+import 'package:farmer_assistant/providers/language_provider.dart';
 
 class CreatePostScreen extends StatefulWidget {
   final Map<String, dynamic>? existingPost;
@@ -50,6 +51,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   void _showImagePickerOptions() {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -61,7 +63,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from Gallery'),
+              title: Text(lang.getLocalizedString('choose_from_gallery')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImageFromGallery();
@@ -69,7 +71,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt),
-              title: const Text('Take a Photo'),
+              title: Text(lang.getLocalizedString('take_a_photo')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImageFromCamera();
@@ -82,17 +84,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _submit() async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final description = _descriptionController.text.trim();
     if (description.isEmpty && _imageFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add a description or an image')),
-      );
+      _showErrorSnackBar(lang.getLocalizedString('post_needs_content'));
       return;
     }
     if (description.length > 500) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Description must be 500 characters or less')),
-      );
+      _showErrorSnackBar(lang.getLocalizedString('description_too_long'));
       return;
     }
 
@@ -101,7 +100,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final token = authProvider.token;
     if (token == null) {
       setState(() => _isLoading = false);
-      _showErrorSnackBar('Not authenticated. Please log in again.');
+      _showErrorSnackBar(lang.getLocalizedString('not_authenticated'));
       return;
     }
 
@@ -112,29 +111,32 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         } else {
           await _service.editPostText(token, widget.existingPost!['post_id'], description);
         }
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post updated')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('post_updated'))),
+        );
       } else {
         if (_imageFile != null) {
           await _service.createPostWithImage(token, description, _imageFile!);
         } else {
           await _service.createPost(token, description);
         }
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post created')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.getLocalizedString('post_created'))),
+        );
       }
       Navigator.pop(context, true);
     } catch (e) {
-      // Determine if it's a network/connection error
-      String errorMessage = 'An unexpected error occurred. Please try again.';
+      String errorMessage = lang.getLocalizedString('unexpected_error');
       if (e is SocketException ||
           e.toString().contains('SocketException') ||
           e.toString().contains('Connection refused') ||
           e.toString().contains('Failed host lookup') ||
           e.toString().contains('Network is unreachable')) {
-        errorMessage = 'No internet connection. Please check your network and try again.';
+        errorMessage = lang.getLocalizedString('no_internet_connection');
       } else if (e.toString().contains('TimeoutException')) {
-        errorMessage = 'Connection timeout. Please try again.';
+        errorMessage = lang.getLocalizedString('connection_timeout');
       } else if (e.toString().contains('HandshakeException')) {
-        errorMessage = 'Secure connection failed. Please check your internet.';
+        errorMessage = lang.getLocalizedString('secure_connection_failed');
       }
       _showErrorSnackBar(errorMessage);
     } finally {
@@ -157,7 +159,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final title = widget.existingPost != null ? 'Edit Post' : 'Create Post';
+    final lang = Provider.of<LanguageProvider>(context);
+    final title = widget.existingPost != null
+        ? lang.getLocalizedString('edit_post')
+        : lang.getLocalizedString('create_post');
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
@@ -203,7 +208,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         maxLines: 5,
                         maxLength: 500,
                         decoration: InputDecoration(
-                          hintText: 'What\'s on your mind?',
+                          hintText: lang.getLocalizedString('whats_on_your_mind'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: BorderSide.none,
@@ -243,13 +248,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      // Add image button (full width, with padding)
+                      // Add image button
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           onPressed: _showImagePickerOptions,
                           icon: const Icon(Icons.image_outlined),
-                          label: const Text('Add Image'),
+                          label: Text(lang.getLocalizedString('add_image')),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -287,7 +292,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           ),
                         )
                       : Text(
-                          widget.existingPost != null ? 'Update Post' : 'Publish',
+                          widget.existingPost != null
+                              ? lang.getLocalizedString('update_post')
+                              : lang.getLocalizedString('publish'),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                 ),

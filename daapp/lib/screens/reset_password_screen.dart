@@ -40,6 +40,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     setState(() => _isLoading = true);
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final languageProvider = Provider.of<LanguageProvider>(context, listen: false);
     final success = await authProvider.verifyOtpAndReset(
       phone: widget.phoneNumber,
       otp: _otpController.text.trim(),
@@ -51,8 +52,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset successfully. Please login.'),
+        SnackBar(
+          content: Text(languageProvider.getLocalizedString('password_reset_success')),
           backgroundColor: Colors.green,
         ),
       );
@@ -64,7 +65,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(authProvider.errorMessage ?? 'Reset failed. Try again.'),
+          content: Text(authProvider.errorMessage ?? languageProvider.getLocalizedString('reset_failed_try_again')),
           backgroundColor: Colors.red,
         ),
       );
@@ -77,8 +78,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
 
+    // Build instruction with phone number (safe placeholder replacement)
+    String instruction = languageProvider.getLocalizedString('reset_password_instruction');
+    instruction = instruction.replaceAll('{0}', widget.phoneNumber);
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: isDarkMode ? Colors.black : Colors.white,
       appBar: AppBar(
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: theme.primaryColor),
@@ -87,7 +92,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          'Reset Password',
+          languageProvider.getLocalizedString('reset_password'),
           style: TextStyle(
             color: theme.primaryColor,
             fontWeight: FontWeight.w600,
@@ -106,7 +111,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Enter the OTP sent to ${widget.phoneNumber} and choose a new password.',
+                    instruction,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 16,
@@ -118,9 +123,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   TextFormField(
                     controller: _otpController,
                     decoration: InputDecoration(
-                      labelText: 'OTP Code',
+                      labelText: languageProvider.getLocalizedString('otp_code'),
                       prefixIcon: const Icon(Icons.pin_outlined),
-                      hintText: 'Enter 6-digit code',
+                      hintText: languageProvider.getLocalizedString('enter_otp_hint'),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -132,10 +137,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     keyboardType: TextInputType.number,
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return 'OTP is required';
+                        return languageProvider.getLocalizedString('otp_required');
                       }
                       if (value.length < 6) {
-                        return 'OTP must be 6 digits';
+                        return languageProvider.getLocalizedString('otp_invalid_length');
                       }
                       return null;
                     },
@@ -231,7 +236,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               ),
                             )
                           : Text(
-                              'Reset Password',
+                              languageProvider.getLocalizedString('reset_password_button'),
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                             ),
                     ),

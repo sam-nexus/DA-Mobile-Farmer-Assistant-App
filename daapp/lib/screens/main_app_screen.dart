@@ -349,21 +349,21 @@ class _MainAppScreenState extends State<MainAppScreen>
                     );
                   },
                 ),
-                _buildMenuOption(
-                  context,
-                  Icons.feedback_outlined,
-                  _getLocalizedString('feedback', languageProvider),
-                  menuFontSize,
-                  () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const FeedbackScreen(),
-                      ),
-                    );
-                  },
-                ),
+                // _buildMenuOption(
+                //   context,
+                //   Icons.feedback_outlined,
+                //   _getLocalizedString('feedback', languageProvider),
+                //   menuFontSize,
+                //   () {
+                //     Navigator.pop(context);
+                //     Navigator.push(
+                //       context,
+                //       MaterialPageRoute(
+                //         builder: (context) => const FeedbackScreen(),
+                //       ),
+                //     );
+                //   },
+                // ),
                 _buildMenuOption(
                   context,
                   Icons.info_outline,

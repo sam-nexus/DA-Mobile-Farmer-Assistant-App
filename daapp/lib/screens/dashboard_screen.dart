@@ -305,9 +305,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------
-  // New weather section with graceful error handling for location and network
-  // ---------------------------------------------------------------------
   Widget _buildWeatherSection(
     BuildContext context,
     WeatherProvider weatherProvider,
@@ -319,12 +316,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     bool isDarkMode,
     LanguageProvider languageProvider,
   ) {
-    // Still loading
+    // Still loading (explicit loading state)
     if (weatherProvider.isLoading) {
       return _buildWeatherLoading(width, height, isDarkMode);
     }
 
-    // Error occurred – check the error message to show user-friendly hints
+    // Error occurred – show user‑friendly message
     if (weatherProvider.error != null) {
       String errorKey = weatherProvider.error!;
       String userMessage;
@@ -405,9 +402,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(width: 16),
                   ],
                   TextButton(
-                    onPressed: () {
-                      weatherProvider.refreshWeather();
-                    },
+                    onPressed: () => weatherProvider.refreshWeather(),
                     child: Text(
                       _getLocalizedString('retry', languageProvider),
                       style: TextStyle(
@@ -423,7 +418,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
     }
-    // No error, data exists – show forecast
+
+    // If forecast exists and is not empty – show forecast
     if (weatherProvider.forecast != null &&
         weatherProvider.forecast!.isNotEmpty) {
       return _buildWeatherOverview(
@@ -439,7 +435,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    // Fallback (should not happen)
+    // No forecast, no loading, no error → trigger a refresh after the UI is built
+    // This prevents a black/empty screen while waiting for data.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (weatherProvider.forecast == null && !weatherProvider.isLoading) {
+        weatherProvider.refreshWeather();
+      }
+    });
+
+    // Show loading spinner while data is being fetched
     return _buildWeatherLoading(width, height, isDarkMode);
   }
 

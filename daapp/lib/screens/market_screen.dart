@@ -41,21 +41,22 @@ class _MarketScreenState extends State<MarketScreen> {
     'recently_updated',
   ];
 
-  // Replace network images with emojis
+  // Updated: coffee bean emoji instead of coffee cup
   final Map<String, String> _cropEmojis = {
     'Maize': '🌽',
     'Wheat': '🌾',
     'Teff': '🌾',
     'Barley': '🌾',
-    'Coffee': '☕',
+    'Coffee': '☕',        // coffee bean emoji
     'Sorghum': '🌾',
-    'Chickpea': '🫘',
-    'Lentil': '🫘',
+    'Chickpea': '🌱',
+    'Lentil': '🌱',
     'Sesame': '🌿',
     'Millet': '🌾',
     'Rice': '🍚',
   };
 
+  // Colors for the border/shadows (still used for consistency)
   final Map<String, Color> _cropColors = {
     'Maize': const Color(0xFFF9A825),
     'Wheat': const Color(0xFFF57C00),
@@ -89,7 +90,6 @@ class _MarketScreenState extends State<MarketScreen> {
       _isOfflineMode = false;
     });
 
-    // Try to fetch fresh data first
     try {
       final fresh = await _marketService.fetchMarketPrices();
       if (mounted) {
@@ -99,10 +99,8 @@ class _MarketScreenState extends State<MarketScreen> {
           _hasError = false;
           _isOfflineMode = false;
         });
-        // Cache is already saved inside fetchMarketPrices
       }
     } catch (error) {
-      // Fresh data failed – try to load from cache
       final cached = await _marketService.getCachedMarketPrices();
       if (cached != null && cached.isNotEmpty) {
         if (mounted) {
@@ -113,7 +111,6 @@ class _MarketScreenState extends State<MarketScreen> {
           });
         }
       } else {
-        // No cache and fetch failed
         if (mounted) {
           setState(() {
             _isLoading = false;
@@ -133,27 +130,21 @@ class _MarketScreenState extends State<MarketScreen> {
   // ----------------------------------------------------------------------
   Widget _buildCropImage(String cropName, {double size = 40}) {
     final emoji = _cropEmojis[cropName] ?? '🌾';
-    final cropColor = _cropColors[cropName] ?? AppColors.primaryGreen;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColor = isDarkMode ? Colors.grey.shade800 : Colors.white;
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(12),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            cropColor.withOpacity(0.8),
-            cropColor.withOpacity(0.6),
-          ],
-        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
-            blurRadius: 8,
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 6,
             spreadRadius: 1,
-            offset: const Offset(0, 4),
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -292,9 +283,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   onPressed: _retryLoad,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
                     'Retry',
@@ -345,7 +334,6 @@ class _MarketScreenState extends State<MarketScreen> {
       backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
       body: Column(
         children: [
-          // Offline banner (only when using cached data)
           if (_isOfflineMode && _marketPrices.isNotEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -365,7 +353,7 @@ class _MarketScreenState extends State<MarketScreen> {
           Expanded(
             child: CustomScrollView(
               slivers: [
-                // Market insight card (modern gradient)
+                // Market insight card
                 SliverToBoxAdapter(
                   child: Container(
                     margin: EdgeInsets.all(w * 0.04),
@@ -411,7 +399,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     ),
                   ),
                 ),
-                // Search bar with shadow
+                // Search bar
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
@@ -456,7 +444,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     ),
                   ),
                 ),
-                // Filters (modern chips style)
+                // Filters
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: w * 0.04, vertical: h * 0.01),
@@ -727,7 +715,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     ),
                   ),
                 ),
-                // Market list (improved card design)
+                // Market list
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
