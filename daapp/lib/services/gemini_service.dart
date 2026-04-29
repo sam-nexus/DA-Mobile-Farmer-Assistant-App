@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../config/env_config.dart';
 
 class GeminiService {
-  static const String _baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+  static const String _baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
   final List<String> _apiKeys = [];
   int _currentKeyIndex = 0;
@@ -121,6 +121,6 @@ Farmer's question: "$userMessage"
     }
 
     // All keys exhausted
-    return '📊 All API keys have reached their daily limits. Please try again tomorrow.';
+    return '📊 Network Error – Please connect to internet and try again later.';
   }
 }

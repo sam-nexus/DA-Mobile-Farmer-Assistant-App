@@ -24,7 +24,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   final FocusNode _passwordFocusNode = FocusNode();
 
-  String _selectedRegion = AppConstants.regions[0];
+  String _selectedRegion = 'oromia';
   String _selectedLanguage = 'English';
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -71,7 +71,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       phone: _phoneController.text.trim(),
       email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
       password: _passwordController.text.trim(),
-      region: _selectedRegion,
+      region: 'oromia',
       language: _selectedLanguage,
     );
 
@@ -259,34 +259,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 return null;
                               },
                             ),
-                            const SizedBox(height: 16),
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedRegion,
-                              onChanged: (value) => setState(() => _selectedRegion = value!),
-                              decoration: InputDecoration(
-                                labelText: languageProvider.getLocalizedString('region'),
-                                prefixIcon: const Icon(Icons.location_on_outlined),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: BorderSide.none,
-                                ),
-                                filled: true,
-                                fillColor: isDarkMode ? Colors.grey[800] : Colors.grey[100],
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-                              ),
-                              items: AppConstants.regions.map((region) => DropdownMenuItem(
-                                value: region,
-                                child: Text(region),
-                              )).toList(),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return languageProvider.getLocalizedString('region_required');
-                                }
-                                return null;
-                              },
-                              icon: Icon(Icons.arrow_drop_down, color: theme.primaryColor),
-                              dropdownColor: isDarkMode ? Colors.grey[900] : Colors.white,
-                            ),
+                           
+                            
                             const SizedBox(height: 16),
                             DropdownButtonFormField<String>(
                               initialValue: _selectedLanguage,
