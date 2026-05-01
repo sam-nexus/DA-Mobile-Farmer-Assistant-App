@@ -43,3 +43,29 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Environment variables (API keys, etc.)
+.env
+.env.*
+!.env.example
+
+# Firebase configuration files
+google-services.json
+GoogleService-Info.plist
+
+# Keystore and signing configuration
+*.keystore
+*.jks
+key.properties
+
+# Generated iOS files
+ios/Flutter/App.framework
+ios/Flutter/Flutter.podspec
+ios/Podfile.lock
+ios/Pods/
+
+# Android build outputs (specific to release)
+android/app/src/release/
+android/app/.cxx/
+
+# Secrets folder (if any)
+secrets/
